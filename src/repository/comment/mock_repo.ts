@@ -10,6 +10,7 @@ import { useAuthorization } from "@/stores/authorization";
 import type { CommentsStore } from "@/stores/comments";
 import { generateMockComments } from "./comments_mock";
 import type { CommentRepository, MapBounds } from "./repo";
+import { DEFAULT_MAP_ID, type MapId } from "@/types/map";
 
 const delay = (ms = 150): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -17,11 +18,20 @@ export class MockCommentRepository implements CommentRepository {
   private store!: CommentsStore;
   private comments: CommentData[] = [];
   private nextId = 1;
+  private initialized = false;
+  /** Карта каждого комментария (в CommentData её нет — RPC её не возвращает). */
+  private readonly commentMaps = new Map<CommentId, MapId>();
+  private mapId: MapId = DEFAULT_MAP_ID;
 
-  async init(store: CommentsStore): Promise<void> {
+  async init(store: CommentsStore, mapId: MapId): Promise<void> {
     this.store = store;
-    this.comments = generateMockComments();
-    this.nextId = Math.max(0, ...this.comments.map((c) => c.id)) + 1;
+    this.mapId = mapId;
+    // Комментарии всех карт живут в одном списке и сохраняются между переключениями карт
+    if (!this.initialized) {
+      this.comments = generateMockComments();
+      this.nextId = Math.max(0, ...this.comments.map((c) => c.id)) + 1;
+      this.initialized = true;
+    }
     await delay();
   }
 
@@ -34,6 +44,7 @@ export class MockCommentRepository implements CommentRepository {
     return this.comments.filter((c) => {
       if (c.parent_id !== null || c.block_id !== null) return false;
       if (c.layer !== layer) return false;
+      if ((this.commentMaps.get(c.id) ?? DEFAULT_MAP_ID) !== this.mapId) return false;
       if (isCommentExpired(c)) return false;
       if (c.map_x === null || c.map_y === null) return false;
       if (bounds) {
@@ -84,6 +95,7 @@ export class MockCommentRepository implements CommentRepository {
       expires_at: data.expires_at ?? null,
     };
     this.comments.push(comment);
+    this.commentMaps.set(id, this.mapId);
     return comment;
   }
 

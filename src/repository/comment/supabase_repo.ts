@@ -5,6 +5,7 @@ import type { CommentsStore } from "@/stores/comments";
 import type { BlockUid } from "@/types/block";
 import { type CommentCreateData, type CommentData, type CommentId } from "@/types/comment";
 import type { CommentRepository, MapBounds } from "./repo";
+import { DEFAULT_MAP_ID, type MapId } from "@/types/map";
 
 /** Строка таблицы comments + поля автора, которые возвращают RPC-функции. */
 interface DbCommentRow {
@@ -52,11 +53,13 @@ const toComment = (row: DbCommentRow): CommentData => ({
 export class SupabaseCommentRepository implements CommentRepository {
   private store!: CommentsStore;
   private channel: ReturnType<typeof supabase.channel> | null = null;
+  private mapId: MapId = DEFAULT_MAP_ID;
 
-  async init(store: CommentsStore): Promise<void> {
+  async init(store: CommentsStore, mapId: MapId): Promise<void> {
     this.store = store;
+    this.mapId = mapId;
     this.channel = supabase
-      .channel("comments-changes")
+      .channel(`comments-changes-${mapId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "comments" }, () => {
         // Realtime-событие — сигнал «что-то изменилось»: перечитываем открытые выборки.
         // Комментариев немного, а в payload нет author_name/avatar_url, поэтому
@@ -81,6 +84,7 @@ export class SupabaseCommentRepository implements CommentRepository {
       p_max_x: Math.ceil(maxX),
       p_min_y: Math.floor(minY),
       p_max_y: Math.ceil(maxY),
+      p_map_id: this.mapId,
     });
     if (error) throw error;
     return (data as DbCommentRow[] | null)?.map(toComment) ?? [];
@@ -117,6 +121,7 @@ export class SupabaseCommentRepository implements CommentRepository {
         map_y: data.map_y ?? null,
         layer: data.layer ?? null,
         expires_at: data.expires_at ?? null,
+        map_id: this.mapId,
       })
       .select(
         "id, created_at, updated_at, author_id, text, parent_id, root_id, block_id, map_x, map_y, layer, expires_at",

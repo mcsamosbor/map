@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import MapSwitcher from "@/components/common/MapSwitcher.vue";
 import MenuButton from "@/components/common/MenuButton.vue";
 import ExpandableFooter from "./ExpandableFooter.vue";
 import ShopItemsSettings from "@/components/shop/ShopItemsSettings.vue";
@@ -82,6 +83,7 @@ const closeCard = async () => {
         <!-- <MenuButton icon-name="profile"></MenuButton> -->
         <!-- тут основные кнопки: профиль, инфо, закладки -->
       </div>
+      <MapSwitcher></MapSwitcher>
       <SearchBlock></SearchBlock>
       <ShopItemsSettings
         v-if="blocksStore.isEditing"

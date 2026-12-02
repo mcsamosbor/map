@@ -3,6 +3,7 @@ import { NestedMap3 } from "@/utils";
 import { useBlocksStore } from "./blocks";
 import type { TransitionRepository } from "@/repository/transition/repo";
 import { getTransitionsCell, type TransitionData, type TransitionId } from "@/types/transition";
+import type { MapId } from "@/types/map";
 
 export interface TransitionsStore {
   repository: TransitionRepository | null;
@@ -40,13 +41,13 @@ export const useTransitionsStore = defineStore("transitions", {
 
   actions: {
     /**
-     * Установить или сменить репозиторий.
+     * Установить или сменить репозиторий/карту.
      * При вызове:
      *  - отключает предыдущий репозиторий (если был)
      *  - очищает transitions и ошибки
      *  - инициализирует новый репозиторий, который загрузит данные
      */
-    async setRepository(newRepo: TransitionRepository) {
+    async setRepository(newRepo: TransitionRepository, mapId: MapId) {
       this.loading = true;
       this.error = null;
 
@@ -60,9 +61,10 @@ export const useTransitionsStore = defineStore("transitions", {
       // Сбрасываем буфер несохранённых изменений
       this.editedTransitions.clear();
       this.newTransitions = [];
+      this.transitions = [];
 
       try {
-        await this.repository.init(this);
+        await this.repository.init(this, mapId);
       } catch (err: unknown) {
         if (err instanceof Error) {
           this.error = err.message;

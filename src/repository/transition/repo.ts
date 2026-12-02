@@ -1,12 +1,13 @@
 import type { TransitionData, TransitionId } from "@/types/transition";
 import type { TransitionsStore } from "@/stores/transitions";
+import type { MapId } from "@/types/map";
 
 export interface TransitionRepository {
   /**
-   * Инициализация: загружает данные и (опционально) подписывается на обновления.
+   * Инициализация: загружает переходы карты mapId и (опционально) подписывается на обновления.
    * Входной параметр store используется для прямой записи в store.transitions.
    */
-  init(store: TransitionsStore): Promise<void>;
+  init(store: TransitionsStore, mapId: MapId): Promise<void>;
 
   /** Отписка от realtime-канала (если используется) */
   destroy(): void;

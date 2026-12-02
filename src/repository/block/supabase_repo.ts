@@ -4,6 +4,7 @@ import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import type { BlockRepository } from "./repo";
 import type { BlockData, BlockUid, BlockRawData } from "@/types/block";
 import type { BlocksStore } from "@/stores/blocks";
+import { DEFAULT_MAP_ID, type MapId } from "@/types/map";
 
 interface DbBlockRow {
   id: BlockUid;
@@ -11,21 +12,23 @@ interface DbBlockRow {
   position_x: number;
   position_y: number;
   layer: number;
+  map_id: MapId;
   updated_at: string;
 }
 
 export class SupabaseBlockRepository implements BlockRepository {
   private store!: BlocksStore;
+  private mapId: MapId = DEFAULT_MAP_ID;
   private unsubscribeFn?: () => void;
 
-  async init(store: BlocksStore): Promise<void> {
+  async init(store: BlocksStore, mapId: MapId): Promise<void> {
     this.store = store;
-    console.log("init supabase");
+    this.mapId = mapId;
     const { data, error } = await supabase
       .from("blocks")
       .select("id, data, position_x, position_y, layer")
+      .eq("map_id", mapId)
       .order("id", { ascending: true });
-    console.log(data);
     if (error) throw error;
 
     this.store.blocks = (data as DbBlockRow[]).map((row) => ({
@@ -37,15 +40,24 @@ export class SupabaseBlockRepository implements BlockRepository {
       direction: row.data.direction ?? "up",
     }));
 
+    const handler = (payload: RealtimePostgresChangesPayload<DbBlockRow>) => {
+      this.handleRealtimePayload(payload);
+    };
+    // INSERT/UPDATE фильтруются по карте на сервере; DELETE фильтровать нельзя
+    // (в old только первичный ключ), чужие id просто не найдутся в сторе.
     const channel = supabase
-      .channel("blocks-changes")
+      .channel(`blocks-changes-${mapId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "blocks" },
-        (payload: RealtimePostgresChangesPayload<DbBlockRow>) => {
-          this.handleRealtimePayload(payload);
-        },
+        { event: "INSERT", schema: "public", table: "blocks", filter: `map_id=eq.${mapId}` },
+        handler,
       )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "blocks", filter: `map_id=eq.${mapId}` },
+        handler,
+      )
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "blocks" }, handler)
       .subscribe();
 
     this.unsubscribeFn = () => {
@@ -114,6 +126,7 @@ export class SupabaseBlockRepository implements BlockRepository {
         position_x: block.position_x,
         position_y: block.position_y,
         layer: block.layer,
+        map_id: this.mapId,
       })
       .select("id, data, position_x, position_y, layer")
       .single();

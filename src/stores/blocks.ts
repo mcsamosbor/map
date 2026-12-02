@@ -11,6 +11,7 @@ import {
 } from "@/types/block";
 import type { BlockRepository } from "@/repository/block/repo";
 import { nextValue } from "@/utils";
+import type { MapId } from "@/types/map";
 
 export interface BlocksStore {
   blocks: BlockData[];
@@ -45,7 +46,8 @@ export const useBlocksStore = defineStore("blocks", {
     selectedBlock: (state) => state.blocks.find((block) => block.id === state.selectedBlockId),
   },
   actions: {
-    async setRepository(newRepo: BlockRepository) {
+    /** Установить репозиторий и загрузить блоки карты mapId. */
+    async setRepository(newRepo: BlockRepository, mapId: MapId) {
       this.loading = true;
       this.error = null;
 
@@ -57,11 +59,13 @@ export const useBlocksStore = defineStore("blocks", {
       // Сбрасываем состояние редактирования
       this.editedBlocks.clear();
       this.isEditing = false;
+      this.selectedBlockId = undefined;
+      this.blocks = [];
 
       this.repository = newRepo;
 
       try {
-        await this.repository.init(this); // передаём сам стор
+        await this.repository.init(this, mapId); // передаём сам стор
       } catch (err) {
         if (err instanceof PostgrestError) {
           this.error = err.message;

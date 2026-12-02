@@ -10,6 +10,7 @@ import {
   type CommentTreeNode,
 } from "@/types/comment";
 import { useBlocksStore } from "@/stores/blocks";
+import type { MapId } from "@/types/map";
 
 /** Состояние стора, которое используют репозитории (по аналогии с BlocksStore). */
 export interface CommentsStore {
@@ -77,7 +78,7 @@ export const useCommentsStore = defineStore("comments", {
     },
   },
   actions: {
-    async setRepository(newRepo: CommentRepository): Promise<void> {
+    async setRepository(newRepo: CommentRepository, mapId: MapId): Promise<void> {
       this.loading = true;
       this.error = null;
       if (this.repository) this.repository.destroy();
@@ -87,7 +88,7 @@ export const useCommentsStore = defineStore("comments", {
       this.threads = {};
       this.openThreadRootIds = [];
       try {
-        await newRepo.init(this);
+        await newRepo.init(this, mapId);
         await this.loadMapRoots(useBlocksStore().layer);
       } catch (err) {
         this.error = getErrorMessage(err);

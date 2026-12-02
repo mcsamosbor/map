@@ -14,6 +14,7 @@
 import { useBlocksStore } from "@/stores/blocks";
 import { useAuthorization } from "@/stores/authorization";
 import { useTransitionsStore } from "@/stores/transitions";
+import { useMapStore } from "@/stores/map";
 import type { BlockRepository } from "@/repository/block/repo";
 import {
   BlockDirections,
@@ -313,7 +314,7 @@ function createDebugConsole(): MapDebugConsole {
         console.warn("[mapDebug] Репозиторий блоков не установлен — перезагрузка невозможна");
         return;
       }
-      await blocksStore.setRepository(repository);
+      await blocksStore.setRepository(repository, useMapStore().mapId);
       console.log(
         `%c[mapDebug] Блоки перезагружены с сервера: ${blocksStore.blocks.length}`,
         STYLE_CODE,

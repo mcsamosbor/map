@@ -3,6 +3,7 @@ import MainCanvas from "@/components/canvas/MainCanvas.vue";
 import BlockCard from "@/components/card/BlockCard.vue";
 import BlockCommentsPanel from "@/components/comment/BlockCommentsPanel.vue";
 import CommentThreadPanel from "@/components/comment/CommentThreadPanel.vue";
+import MapSwitcher from "@/components/common/MapSwitcher.vue";
 import MenuButton from "@/components/common/MenuButton.vue";
 import ShopItemsSettings from "@/components/shop/ShopItemsSettings.vue";
 import SearchBlock from "@/components/search/SearchBlock.vue";
@@ -79,6 +80,7 @@ const closeCard = async () => {
             >real</MenuButton
           >
         </div>
+        <MapSwitcher></MapSwitcher>
         <div v-if="authorization.logged" class="profile">
           <div class="user-description">
             <img class="avatar" :src="authorization.userAvatarUrl" />

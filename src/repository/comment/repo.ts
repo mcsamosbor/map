@@ -2,6 +2,7 @@
 import type { BlockUid } from "@/types/block";
 import type { CommentCreateData, CommentData, CommentId } from "@/types/comment";
 import type { CommentsStore } from "@/stores/comments";
+import type { MapId } from "@/types/map";
 
 /** Прямоугольник мировых координат в «блочных» единицах (map_x/map_y). */
 export interface MapBounds {
@@ -12,8 +13,11 @@ export interface MapBounds {
 }
 
 export interface CommentRepository {
-  /** Инициализация: подписка на realtime-изменения (если используется). */
-  init(store: CommentsStore): Promise<void>;
+  /**
+   * Инициализация для карты mapId: подписка на realtime-изменения (если используется).
+   * Маркеры на карте выбираются и создаются для этой карты.
+   */
+  init(store: CommentsStore, mapId: MapId): Promise<void>;
   /** Отписка от realtime-канала и очистка. */
   destroy(): void;
 

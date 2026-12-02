@@ -3,21 +3,33 @@ import type { BlockRepository } from "./repo";
 import type { BlockData, BlockUid } from "@/types/block";
 import type { BlocksStore } from "@/stores/blocks";
 import { generateBlocks } from "@/repository/block/blocks_mock";
+import { DEFAULT_MAP_ID, type MapId } from "@/types/map";
 
 export class MockBlockRepository implements BlockRepository {
   private store!: BlocksStore;
   private nextId = 1;
   private readonly initialBlocks?: BlockData[];
+  /** Блоки каждой карты сохраняются между переключениями карт. */
+  private readonly blocksByMap = new Map<MapId, BlockData[]>();
 
   constructor(initialBlocks?: BlockData[]) {
     this.initialBlocks = initialBlocks;
   }
 
-  async init(store: BlocksStore): Promise<void> {
+  async init(store: BlocksStore, mapId: MapId): Promise<void> {
     this.store = store;
-    const blocks = this.initialBlocks ?? generateBlocks(600);
+    let blocks = this.blocksByMap.get(mapId);
+    if (!blocks) {
+      blocks =
+        mapId === DEFAULT_MAP_ID && this.initialBlocks ? this.initialBlocks : generateBlocks(600);
+      // id уникальны между картами, как в БД
+      const offset = this.nextId - 1;
+      if (offset > 0) blocks = blocks.map((b) => ({ ...b, id: b.id + offset }));
+      this.blocksByMap.set(mapId, blocks);
+    }
+    // Массив карты отдаётся стору как есть: правки стора попадают в него же
     this.store.blocks = blocks;
-    this.nextId = Math.max(0, ...blocks.map((b) => b.id)) + 1;
+    this.nextId = Math.max(this.nextId, ...blocks.map((b) => b.id + 1));
   }
 
   destroy(): void {
