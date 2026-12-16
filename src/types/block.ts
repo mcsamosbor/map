@@ -1,3 +1,4 @@
+import { DEFAULT_MAX_LAYER, DEFAULT_MIN_LAYER, LAYER_LIMIT } from "@/const/layers";
 import type { ItemId } from "./item";
 
 export const BlockDirections = ["up", "right", "down", "left"] as const;
@@ -320,6 +321,30 @@ export const getMaxFloorSlot = (block: BlockData): number => {
 export const isBlockVisible = (block: BlockData, layer: number) => {
   const floor = layer - block.layer;
   return floor >= getMinFloorSlot(block) && floor <= getMaxFloorSlot(block);
+};
+
+/** Диапазон слоёв карты (обе границы включительно). */
+export type LayerRange = {
+  min: number;
+  max: number;
+};
+
+/**
+ * Диапазон слоёв, в который помещаются все этажи переданных блоков.
+ * Не уже `DEFAULT_MIN_LAYER..DEFAULT_MAX_LAYER` и не шире `±LAYER_LIMIT`.
+ */
+export const getLayerRange = (blocks: readonly BlockData[]): LayerRange => {
+  let min = DEFAULT_MIN_LAYER;
+  let max = DEFAULT_MAX_LAYER;
+  for (const block of blocks) {
+    const bottom = block.layer + getMinFloorSlot(block);
+    const top = block.layer + getMaxFloorSlot(block);
+    // Пока поле этажа/слоя в карточке редактируется, в нём может быть пустая строка
+    if (!Number.isFinite(bottom) || !Number.isFinite(top)) continue;
+    min = Math.min(min, bottom);
+    max = Math.max(max, top);
+  }
+  return { min: Math.max(min, -LAYER_LIMIT), max: Math.min(max, LAYER_LIMIT) };
 };
 
 /**

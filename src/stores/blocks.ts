@@ -8,6 +8,7 @@ import {
   PassageTypes,
   FenceTypes,
   FlightStatuses,
+  getLayerRange,
 } from "@/types/block";
 import type { BlockRepository } from "@/repository/block/repo";
 import { nextValue } from "@/utils";
@@ -44,6 +45,8 @@ export const useBlocksStore = defineStore("blocks", {
       };
     },
     selectedBlock: (state) => state.blocks.find((block) => block.id === state.selectedBlockId),
+    /** Диапазон шкалы слоёв: расширяется под самые высокие/низкие блоки текущей карты. */
+    layerRange: (state) => getLayerRange(state.blocks),
   },
   actions: {
     /** Установить репозиторий и загрузить блоки карты mapId. */
@@ -71,6 +74,9 @@ export const useBlocksStore = defineStore("blocks", {
           this.error = err.message;
         }
       } finally {
+        // У другой карты диапазон слоёв может быть уже — не остаёмся за его пределами
+        const { min, max } = this.layerRange;
+        this.layer = Math.min(max, Math.max(min, this.layer));
         this.loading = false;
       }
     },

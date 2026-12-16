@@ -22,7 +22,12 @@ const store = useBlocksStore();
     <div v-if="store.loading">Loading</div>
     <PixiMap></PixiMap>
     <div class="slider">
-      <Slider v-model="store.layer" :min="-15" :max="15" :step="1"></Slider>
+      <Slider
+        v-model="store.layer"
+        :min="store.layerRange.min"
+        :max="store.layerRange.max"
+        :step="1"
+      ></Slider>
     </div>
     <ContextMenu></ContextMenu>
   </div>

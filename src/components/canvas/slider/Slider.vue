@@ -68,7 +68,10 @@ const slots = computed(() => {
 const percent = computed(() => {
   const range = props.max - props.min;
   if (range === 0) return 0;
-  return 1 - (props.modelValue - props.min) / range;
+  // Значение может оказаться вне диапазона (например, удалили самый высокий блок) —
+  // ползунок не должен выезжать за рельс
+  const value = Math.max(props.min, Math.min(props.max, props.modelValue));
+  return 1 - (value - props.min) / range;
 });
 
 // --- Drag Logic ---
