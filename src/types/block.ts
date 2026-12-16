@@ -382,6 +382,21 @@ export const getStringByFloorDisplay = (display: FloorDisplay) => {
 export const displayFloorToIndex = (displayFloor: number, block: BlockData): number =>
   getFirstSlotOfDisplayFloor(block, displayFloor);
 
+/**
+ * Сдвинуть на `delta` этажей данные, привязанные к номерам этажей и не видимые
+ * в карточке числами: проходы/заборы/статусы (`floors_data`) и высокие этажи.
+ * `min_floor`, `max_floor`, `places` и `flood_floor` редактор правит сам.
+ */
+export const shiftBlockFloors = (block: BlockData, delta: number): void => {
+  if (block.floors_data) {
+    block.floors_data = Object.fromEntries(
+      Object.entries(block.floors_data).map(([slot, data]) => [Number(slot) + delta, data]),
+    );
+  }
+  block.double_floors = block.double_floors?.map((floor) => floor + delta);
+  block.triple_floors = block.triple_floors?.map((floor) => floor + delta);
+};
+
 export const getBlockPlaces = (block: BlockData, place: PlaceType) => {
   return block.places.filter(({ type }) => type === place);
 };

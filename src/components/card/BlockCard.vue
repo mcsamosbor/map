@@ -128,6 +128,18 @@ const changeRotation = () => {
   console.log(blockData.value.direction, nextDir);
   blockData.value.direction = nextDir;
 };
+/** Оставлять проходы и переходы на прежних слоях карты при смене слоя блока. */
+const keepPassages = ref(true);
+watch(
+  () => props.blockId,
+  () => {
+    keepPassages.value = true;
+  },
+);
+const changeLayer = (layer: number | undefined) => {
+  if (!blockData.value || !isEditing.value || layer === undefined) return;
+  blocksStore.changeBlockLayer(blockData.value.id, layer, keepPassages.value);
+};
 const changePosition = (x: number, y: number) => {
   if (!blockData.value || !isEditing.value) return;
   blockData.value.position_x += x;
@@ -418,7 +430,20 @@ const floodFloor = computed<number | null | string>({
               :enabled="isEditing"
               v-model="blockData.position_y"
             ></PosComponent>
-            <PosComponent label="L" :enabled="isEditing" v-model="blockData.layer"></PosComponent>
+            <PosComponent
+              label="L"
+              :enabled="isEditing"
+              :model-value="blockData.layer"
+              @update:model-value="changeLayer"
+            ></PosComponent>
+            <div
+              v-if="isEditing"
+              class="keep-passages"
+              title="Включено: при смене L проходы и переходы остаются на своих слоях карты (блок перенумеровали). Выключено: блок сдвигается целиком, вместе с ними."
+            >
+              <Checkbox v-model="keepPassages" :enabled="true" mini></Checkbox>
+              <span>Проходы на месте</span>
+            </div>
           </div>
           <div class="rotation-info" :class="{ enabled: isEditing }">
             <div class="controller-row">
@@ -752,6 +777,17 @@ const floodFloor = computed<number | null | string>({
   flex-direction: column;
   gap: 20px;
   justify-content: center;
+}
+
+.keep-passages {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100px;
+  font-family: Roboto;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--str-button-font-active);
 }
 
 .rotation-info {

@@ -4,6 +4,7 @@ import { useBlocksStore } from "./blocks";
 import type { TransitionRepository } from "@/repository/transition/repo";
 import { getTransitionsCell, type TransitionData, type TransitionId } from "@/types/transition";
 import type { MapId } from "@/types/map";
+import type { BlockUid } from "@/types/block";
 
 export interface TransitionsStore {
   repository: TransitionRepository | null;
@@ -11,6 +12,8 @@ export interface TransitionsStore {
   loading: boolean;
   error: string | null;
   editedTransitions: Set<TransitionId>;
+  /** Сохранённые на сервере переходы, у которых локально изменились этажи. */
+  movedTransitions: Set<TransitionId>;
   newTransitions: TransitionData[];
 }
 
@@ -21,6 +24,7 @@ export const useTransitionsStore = defineStore("transitions", {
     loading: false,
     error: null,
     editedTransitions: new Set<TransitionId>(),
+    movedTransitions: new Set<TransitionId>(),
     newTransitions: [] as TransitionData[],
   }),
 
@@ -59,8 +63,7 @@ export const useTransitionsStore = defineStore("transitions", {
       this.repository = newRepo;
 
       // Сбрасываем буфер несохранённых изменений
-      this.editedTransitions.clear();
-      this.newTransitions = [];
+      this.resetPending();
       this.transitions = [];
 
       try {
@@ -116,6 +119,7 @@ export const useTransitionsStore = defineStore("transitions", {
     removeTransition(transitionId: TransitionId) {
       // Убираем переход с карты сразу, чтобы удаление было видно локально
       this.transitions = this.transitions.filter((t) => t.id !== transitionId);
+      this.movedTransitions.delete(transitionId);
 
       if (this.newTransitions.some((t) => t.id === transitionId)) {
         // Новый переход, ещё не отправленный на сервер — просто убираем из буфера
@@ -125,6 +129,48 @@ export const useTransitionsStore = defineStore("transitions", {
         // Существующий переход — помечаем на удаление (отправится при flushPending())
         this.editedTransitions.add(transitionId);
       }
+    },
+
+    /**
+     * Сдвинуть на `delta` этажей концы всех переходов блока (локально).
+     * Отправится на сервер вместе с блоком через flushMoved().
+     */
+    shiftFloors(blockId: BlockUid, delta: number) {
+      const shift = (t: TransitionData): TransitionData => {
+        const isFrom = t.from_block_id === blockId;
+        const isTo = t.to_block_id === blockId;
+        if (!isFrom && !isTo) return t;
+        return {
+          ...t,
+          from_floor: isFrom ? t.from_floor + delta : t.from_floor,
+          to_floor: isTo ? t.to_floor + delta : t.to_floor,
+        };
+      };
+      const newIds = new Set(this.newTransitions.map((t) => t.id));
+      for (const t of this.transitions) {
+        if (newIds.has(t.id)) continue; // уйдёт на сервер уже сдвинутым при создании
+        if (t.from_block_id === blockId || t.to_block_id === blockId) {
+          this.movedTransitions.add(t.id);
+        }
+      }
+      this.transitions = this.transitions.map(shift);
+      this.newTransitions = this.newTransitions.map(shift);
+    },
+
+    /**
+     * Отправить на сервер изменённые этажи переходов.
+     * Вызывается при сохранении блока, чтобы блок и его переходы не расходились.
+     */
+    async flushMoved(): Promise<void> {
+      const repository = this.repository;
+      if (!repository) return;
+      await Promise.all(
+        [...this.movedTransitions].map(async (id) => {
+          const transition = this.transitions.find((t) => t.id === id);
+          if (transition) await repository.updateTransitionFloors(transition);
+          this.movedTransitions.delete(id);
+        }),
+      );
     },
 
     /**
@@ -164,6 +210,7 @@ export const useTransitionsStore = defineStore("transitions", {
      */
     resetPending(): void {
       this.editedTransitions.clear();
+      this.movedTransitions.clear();
       this.newTransitions = [];
     },
   },

@@ -66,7 +66,7 @@ export class SupabaseTransitionRepository implements TransitionRepository {
     if (
       (eventType === "INSERT" || eventType === "UPDATE") &&
       newRow &&
-      this.store.editedTransitions.has(newRow.id)
+      (this.store.editedTransitions.has(newRow.id) || this.store.movedTransitions.has(newRow.id))
     ) {
       return;
     }
@@ -127,6 +127,15 @@ export class SupabaseTransitionRepository implements TransitionRepository {
     this.store.transitions.push(newTransition);
 
     return newTransition;
+  }
+
+  async updateTransitionFloors({ id, from_floor, to_floor }: TransitionData): Promise<void> {
+    const { error } = await supabase
+      .from("transitions")
+      .update({ from_floor, to_floor, updated_at: new Date().toISOString() })
+      .eq("id", id);
+
+    if (error) throw error;
   }
 
   async removeTransition(transitionId: TransitionId): Promise<void> {

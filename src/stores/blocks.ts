@@ -9,7 +9,9 @@ import {
   FenceTypes,
   FlightStatuses,
   getLayerRange,
+  shiftBlockFloors,
 } from "@/types/block";
+import { useTransitionsStore } from "./transitions";
 import type { BlockRepository } from "@/repository/block/repo";
 import { nextValue } from "@/utils";
 import type { MapId } from "@/types/map";
@@ -90,6 +92,7 @@ export const useBlocksStore = defineStore("blocks", {
         promises.push(this.repository.updateBlock(block));
       }
       await Promise.all(promises);
+      await useTransitionsStore().flushMoved();
       this.editedBlocks.clear();
     },
     /**
@@ -98,6 +101,27 @@ export const useBlocksStore = defineStore("blocks", {
      */
     markBlockEdited(blockId: BlockUid) {
       this.editedBlocks.add(blockId);
+    },
+    /**
+     * Сменить слой блока (слой, на котором находится его этаж 0).
+     *
+     * Проходы и переходы хранят номер этажа внутри блока, а не слой карты, поэтому
+     * при смене одного только `layer` они уезжают вместе с блоком.
+     *  - keepPassages = true: блок перенумеровали — сдвигаем их этажи в обратную
+     *    сторону, чтобы они остались на прежних слоях карты;
+     *  - keepPassages = false: блок стоял не на том слое — двигаем его целиком.
+     */
+    changeBlockLayer(blockId: BlockUid, layer: number, keepPassages: boolean) {
+      const block = this.getBlock(blockId);
+      // Пока значение набирается в поле, из него приходят и строки ("", "-")
+      if (!block || !Number.isInteger(layer) || layer === block.layer) return;
+      const delta = block.layer - layer;
+      block.layer = layer;
+      if (keepPassages) {
+        shiftBlockFloors(block, delta);
+        useTransitionsStore().shiftFloors(blockId, delta);
+      }
+      this.markBlockEdited(blockId);
     },
     /**
      * Отправить изменения конкретного блока на сервер.
@@ -110,6 +134,7 @@ export const useBlocksStore = defineStore("blocks", {
       const block = this.getBlock(blockId);
       if (!block) return;
       await this.repository.updateBlock(block);
+      await useTransitionsStore().flushMoved();
       this.editedBlocks.delete(blockId);
     },
     async toggleEditing() {

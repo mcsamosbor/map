@@ -31,6 +31,10 @@ export class MockTransitionRepository implements TransitionRepository {
     return newTransition;
   }
 
+  async updateTransitionFloors(): Promise<void> {
+    // Сохранять нечего: этажи уже изменены в самом сторе
+  }
+
   async removeTransition(transitionId: TransitionId): Promise<void> {
     this.store.transitions = this.store.transitions.filter((t) => t.id !== transitionId);
   }
