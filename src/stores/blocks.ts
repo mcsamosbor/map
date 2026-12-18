@@ -10,6 +10,7 @@ import {
   FlightStatuses,
   getLayerRange,
   shiftBlockFloors,
+  validatePassage,
 } from "@/types/block";
 import { useTransitionsStore } from "./transitions";
 import type { BlockRepository } from "@/repository/block/repo";
@@ -158,6 +159,27 @@ export const useBlocksStore = defineStore("blocks", {
       const passagesData = block_data.floors_data[floor].passages_data;
       const newType = nextValue(PassageTypes, currentType);
       passagesData[position] = newType;
+      this.editedBlocks.add(blockId);
+    },
+    /**
+     * Открыть закрытый (`noway`) проход — сделать его обычным (`normal`).
+     * Вызывается при создании перехода через закрытые проходы; открытые не трогает.
+     */
+    openPassage(blockId: BlockUid, floorIndex: number, position: PassagePosition) {
+      if (!this.isEditing) return;
+      const block_data = this.getBlock(blockId);
+      if (!block_data) return;
+      const currentType = validatePassage(
+        block_data.floors_data?.[floorIndex]?.passages_data?.[position],
+        position,
+      );
+      if (currentType !== "noway") return;
+
+      block_data.floors_data ??= {};
+      block_data.floors_data[floorIndex] ??= {};
+      block_data.floors_data[floorIndex].passages_data ??= {};
+      const passagesData = block_data.floors_data[floorIndex].passages_data;
+      passagesData[position] = "normal";
       this.editedBlocks.add(blockId);
     },
     changeFenceType(blockId: BlockUid, floorIndex: number) {

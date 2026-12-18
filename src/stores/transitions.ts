@@ -29,15 +29,24 @@ export const useTransitionsStore = defineStore("transitions", {
   }),
 
   getters: {
+    /**
+     * Занятые переходами проходы: слой → ячейка → переход. Отмечены оба конца
+     * (у лестничного перехода они на разных слоях).
+     */
     mappedTransitions: (state) => {
       const map = new NestedMap3<number, number, number, TransitionData>();
       const blocksStore = useBlocksStore();
       for (const data of state.transitions) {
-        const block = blocksStore.getBlock(data.from_block_id);
-        if (!block) continue;
-        const [cellX, cellY] = getTransitionsCell(block, data.from_position);
-        const layer = block.layer + data.from_floor;
-        map.set(layer, cellX, cellY, data);
+        const ends = [
+          [data.from_block_id, data.from_floor, data.from_position],
+          [data.to_block_id, data.to_floor, data.to_position],
+        ] as const;
+        for (const [blockId, floor, position] of ends) {
+          const block = blocksStore.getBlock(blockId);
+          if (!block) continue;
+          const [cellX, cellY] = getTransitionsCell(block, position);
+          map.set(block.layer + floor, cellX, cellY, data);
+        }
       }
       return map;
     },

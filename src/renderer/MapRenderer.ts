@@ -37,14 +37,47 @@ const gridSize = PART_SIZE + 2 * GAP + PASSAGE_WIDTH;
 /** Акцентный цвет маркера комментария (как --str-button-font-active / --bg-icon-button-active). */
 const COMMENT_MARKER_FILL = "#60a7d6";
 
-type TransitionType = "exists" | "creatable" | "deletable";
+/**
+ * creatable — переход между открытыми проходами;
+ * openable — переход, для которого откроются закрытые (`noway`) проходы.
+ */
+type TransitionType = "exists" | "creatable" | "openable" | "deletable";
 
 type possibleTransitionInfo = {
   blockId: BlockUid;
   floorIdx: number;
+  /** Слой, на который ведёт проход (для лестниц — соседний). */
   layer: number;
   pos: PassagePosition;
   type: PassageType;
+};
+
+/** Два прохода разных блоков, которые соединит переход: [откуда, куда]. */
+type TransitionPair = [possibleTransitionInfo, possibleTransitionInfo];
+
+const closedCount = (pair: TransitionPair) => pair.filter((info) => info.type === "noway").length;
+
+/**
+ * Лучшая пара проходов для перехода в ячейке: проходы разных блоков, ведущие
+ * на один слой. Закрытые проходы годятся (откроются при создании), но пара
+ * с меньшим их числом предпочтительнее.
+ *
+ * Поэтому лестница с соседнего этажа блока важнее его закрытого прохода на
+ * текущем этаже: лестница и выходит в эту ячейку, переход идёт по ней, а
+ * закрытый проход остаётся закрытым — это правильно, не «чинить».
+ */
+const findTransitionPair = (infos: possibleTransitionInfo[]): TransitionPair | undefined => {
+  let best: TransitionPair | undefined;
+  for (let i = 0; i < infos.length; i++) {
+    for (let j = i + 1; j < infos.length; j++) {
+      const from = infos[i]!;
+      const to = infos[j]!;
+      if (from.blockId === to.blockId || from.layer !== to.layer) continue;
+      const pair: TransitionPair = [from, to];
+      if (!best || closedCount(pair) < closedCount(best)) best = pair;
+    }
+  }
+  return best;
 };
 
 type existsTransitionInfo = {
@@ -58,6 +91,10 @@ const transitionContexts: Record<TransitionType, GraphicsContext> = {
     .rect(0, 0, PASSAGE_WIDTH, PASSAGE_WIDTH)
     .fill("00FF00")
     .stroke({ width: GAP, color: "#FFFFFF", alignment: 0 }),
+  openable: new GraphicsContext()
+    .rect(0, 0, PASSAGE_WIDTH, PASSAGE_WIDTH)
+    .fill({ color: "#00FF00", alpha: 0.35 })
+    .stroke({ width: GAP, color: "#FFFFFF", alpha: 0.6, alignment: 0 }),
   exists: new GraphicsContext()
     .rect(0, 0, PASSAGE_WIDTH, PASSAGE_WIDTH)
     .fill("#8E8E8E")
@@ -339,8 +376,9 @@ export class MapRenderer {
 
     // Сначала «создаваемые» переходы, затем существующие (они поверх)
     if (editing) {
-      for (const [cellX, cellY, info] of this.computePossibleTransitions()) {
-        this.addTransitionGraphics([cellX, cellY], "creatable", info);
+      for (const [cellX, cellY, pair] of this.computePossibleTransitions()) {
+        const type = closedCount(pair) > 0 ? "openable" : "creatable";
+        this.addTransitionGraphics([cellX, cellY], type, pair);
       }
     }
 
@@ -353,7 +391,7 @@ export class MapRenderer {
   private addTransitionGraphics(
     cell: [number, number],
     type: TransitionType,
-    payload: possibleTransitionInfo[] | existsTransitionInfo,
+    payload: TransitionPair | existsTransitionInfo,
   ) {
     const graphics = new Graphics(transitionContexts[type]);
     graphics.pivot.set(PASSAGE_WIDTH / 2, PASSAGE_WIDTH / 2);
@@ -361,8 +399,8 @@ export class MapRenderer {
     graphics.eventMode = "static";
     graphics.cursor = "pointer";
     graphics.on("pointertap", () => {
-      if (type === "creatable") {
-        this.createTransition(cell[0], cell[1], payload as possibleTransitionInfo[]);
+      if (type === "creatable" || type === "openable") {
+        this.createTransition(payload as TransitionPair);
       } else {
         this.deleteTransition(payload as existsTransitionInfo);
       }
@@ -446,6 +484,11 @@ export class MapRenderer {
 
   // ---- Вычисления переходов (порт из старого PixiMap.vue) ----
 
+  /**
+   * Кандидаты в переходы по слоям и ячейкам. Закрытые (`noway`) проходы тоже
+   * кандидаты — ведут на свой слой, как обычные, и откроются при создании перехода.
+   * Проходы, уже занятые переходом, пропускаются.
+   */
   private recomputeTransitionsData() {
     const allTransitions = new NestedMap3<number, number, number, possibleTransitionInfo[]>();
     const mappedTransitions = this.transitionsStore.mappedTransitions;
@@ -460,9 +503,7 @@ export class MapRenderer {
             passagePosition,
           );
           const [transitionX, transitionY] = getTransitionsCell(block, passagePosition);
-          if (passageType === "noway" || mappedTransitions.get(layer, transitionX, transitionY)) {
-            continue;
-          }
+          if (mappedTransitions.get(layer, transitionX, transitionY)) continue;
           let toLayer: number;
           if (passageType === "stairs_down") {
             toLayer = layer - 1;
@@ -492,15 +533,14 @@ export class MapRenderer {
     this.allTransitionsData = allTransitions;
   }
 
-  private computePossibleTransitions() {
-    const layer = this.layer;
-    const layerTransitions = this.allTransitionsData.getInner(layer);
-    const result = [...(layerTransitions?.entries() ?? [])].filter(([, , infos]) => {
-      return !!infos.find((data1) => {
-        const targetLayer = data1.layer;
-        return !!infos.find((data2) => data2 !== data1 && data2.layer === targetLayer);
-      });
-    });
+  /** Ячейки текущего слоя, где можно создать переход, с лучшей парой проходов. */
+  private computePossibleTransitions(): [number, number, TransitionPair][] {
+    const layerTransitions = this.allTransitionsData.getInner(this.layer);
+    const result: [number, number, TransitionPair][] = [];
+    for (const [cellX, cellY, infos] of layerTransitions?.entries() ?? []) {
+      const pair = findTransitionPair(infos);
+      if (pair) result.push([cellX, cellY, pair]);
+    }
     return result;
   }
 
@@ -525,11 +565,12 @@ export class MapRenderer {
     return [...result.values()];
   }
 
-  private createTransition(cellX: number, cellY: number, info: possibleTransitionInfo[]) {
+  /** Создать переход; закрытые проходы пары становятся обычными (уйдут на сервер с блоком). */
+  private createTransition([from, to]: TransitionPair) {
     if (!this.blocksStore.isEditing) return;
-    const from = info[0];
-    const to = info[1];
-    if (!from || !to) return;
+    for (const end of [from, to]) {
+      if (end.type === "noway") this.blocksStore.openPassage(end.blockId, end.floorIdx, end.pos);
+    }
     this.transitionsStore.addTransition({
       from_block_id: from.blockId,
       from_floor: from.floorIdx,
