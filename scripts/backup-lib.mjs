@@ -24,7 +24,14 @@ export const BACKUPS_DIR = path.join(ROOT_DIR, "backups");
  * ВАЖНО: новые таблицы в схеме `public` нужно классифицировать здесь или в
  * COMMENT_TABLES, иначе они попадут в оба бэкапа.
  */
-export const MAP_TABLES = ["blocks", "transitions", "shop_items", "roles", "user_roles"];
+export const MAP_TABLES = [
+  "blocks",
+  "transitions",
+  "shop_items",
+  "roles",
+  "user_roles",
+  "map_edits",
+];
 /** Таблицы отдельного бэкапа комментариев `comments_<время>.sql`. */
 export const COMMENT_TABLES = ["comments"];
 /** Допустимые значения --kind при восстановлении. */

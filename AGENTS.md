@@ -36,6 +36,17 @@
 - текущая карта — `useMapStore().mapId` (`src/stores/map.ts`), берётся из `?map=pve` в адресной строке; переключение только через `repoManager.changeMap(mapId)` (отправляет несохранённые правки, перезагружает сторы, обновляет URL); UI — `src/components/common/MapSwitcher.vue`
 - realtime: INSERT/UPDATE подписаны с фильтром `map_id=eq.<карта>`, DELETE — без фильтра (Supabase не фильтрует DELETE)
 
+## Правки из мода
+
+Мод [Samosbor Nav](https://github.com/mcsamosbor/samosbor-nav) читает `blocks` и `transitions` напрямую, а в сборке для картографов ещё и правит карту: распознаёт проходы и лестницы этажа по блокам мира. Менять формат `floors_data`, названия проходов и смысл слотов этажей можно только вместе с модом.
+
+- мод пишет не целый корпус, а отдельные поля через RPC `apply_map_edits(p_block_id, p_edits, p_source)` (миграция `add_map_edits.sql`); у каждой правки есть ожидаемое старое значение `was`, при расхождении отклоняется весь вызов
+- всё применённое пишется в журнал `map_edits`, отмена — `undo_map_edit(p_id)`, только от поздних правок корпуса к ранним
+- обе функции `security definer` и сами проверяют роль editor/admin; прямой записи в `map_edits` нет ни у кого
+- вид правки `turn` поворачивает корпус на 180°, переименовывая проходы, пролёты и концы переходов, чтобы в мире они остались на месте (кнопка поворота на сайте этого не делает)
+- вид правки `place` добавляет или убирает отметку в `places` (миграция `add_place_edits.sql`); мод предлагает такие правки только для ликвидаторов и ремонтников, остальные посты пока не узнаёт
+- вход в моде — тот же Discord через Supabase Auth, адрес возврата `http://127.0.0.1:47829/callback` должен быть в Redirect URLs
+
 ## Стек
 
 - Vite
@@ -63,7 +74,7 @@ Free-план Supabase — встроенных бэкапов нет, поэт�
 
 Важные факты:
 
-- два вида файлов: `map_<UTC-время>.sql` (blocks, transitions, shop*items, roles, user_roles) и `comments*<UTC-время>.sql` (только comments) — комментарии бэкапятся отдельно
+- два вида файлов: `map_<UTC-время>.sql` (blocks, transitions, shop*items, roles, user_roles, map_edits) и `comments*<UTC-время>.sql` (только comments) — комментарии бэкапятся отдельно
 - новые таблицы `public` нужно классифицировать в `MAP_TABLES`/`COMMENT_TABLES` (`scripts/backup-lib.mjs`), иначе попадут в оба дампа
 - восстановление map-бэкапа каскадно удаляет комментарии (FK на blocks) — их восстанавливают вторым шагом или `--kind all`
 - Docker нужен не только для восстановления: `supabase db dump` (сохранение) тоже выполняет pg_dump в Docker-контейнере — без запущенного Docker Desktop `backup:save` упадёт с `failed to inspect docker image`
