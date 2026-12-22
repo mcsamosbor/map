@@ -31,6 +31,7 @@ export const MAP_TABLES = [
   "roles",
   "user_roles",
   "map_edits",
+  "shops",
 ];
 /** Таблицы отдельного бэкапа комментариев `comments_<время>.sql`. */
 export const COMMENT_TABLES = ["comments"];
