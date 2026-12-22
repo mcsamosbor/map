@@ -263,23 +263,57 @@ const middleFlightRect = (
   };
 };
 
-/** Решётка/забор в центре блока. */
+/** Лестница посреди коридора: с этого этажа вверх или сюда с этажа ниже. */
+type HallStairs = {
+  up: boolean;
+  /** В какую сторону от центра с лестницы сходят на этот этаж. */
+  exitX: number;
+  exitY: number;
+};
+
+/** Направление от левого торца блока к правому. */
+const RIGHT_END: Record<BlockDirection, readonly [number, number]> = {
+  up: [1, 0],
+  right: [0, 1],
+  down: [-1, 0],
+  left: [0, -1],
+};
+
+const getHallStairs = (block: BlockData, floor: number): HallStairs | undefined => {
+  const here = getStairsTop(block, floor);
+  const top = here ?? getStairsTop(block, floor - 1);
+  if (top === undefined) return undefined;
+  const up = here !== undefined;
+  // Верх лестницы у торца `top`: на этаж выше сходят к нему, а снизу подходят с другой стороны
+  const sign = (top === "right") === up ? -1 : 1;
+  const [x, y] = RIGHT_END[block.direction];
+  return { up, exitX: x * sign, exitY: y * sign };
+};
+
+const getStairsTop = (block: BlockData, floor: number): "left" | "right" | undefined => {
+  const type = block.floors_data?.[floor]?.fence_type;
+  return type === "stairs_left" ? "left" : type === "stairs_right" ? "right" : undefined;
+};
+
+/** Решётка/забор в центре блока. У лестницы посреди коридора — стенка за её дальним краем. */
 const drawFenceShapes = (
   context: GraphicsContext,
   direction: BlockDirection,
   fenceType: FenceType,
+  stairs: HallStairs | undefined,
 ) => {
-  if (fenceType === "missing") return;
+  if (fenceType === "missing" && !stairs) return;
   const vertical = isVertical(direction);
-  const centerX = vertical ? BLOCK_HEIGHT / 2 : BLOCK_WIDTH / 2;
-  const centerY = vertical ? BLOCK_WIDTH / 2 : BLOCK_HEIGHT / 2;
+  const shift = stairs ? 30 : 0;
+  const centerX = (vertical ? BLOCK_HEIGHT / 2 : BLOCK_WIDTH / 2) - (stairs?.exitX ?? 0) * shift;
+  const centerY = (vertical ? BLOCK_WIDTH / 2 : BLOCK_HEIGHT / 2) - (stairs?.exitY ?? 0) * shift;
   const thickness = 10;
   const length = PASSAGE_WIDTH;
   const fenceWidth = vertical ? length : thickness;
   const fenceHeight = vertical ? thickness : length;
   const fenceX = centerX - fenceWidth / 2;
   const fenceY = centerY - fenceHeight / 2;
-  if (fenceType === "solid") {
+  if (fenceType !== "hole") {
     context.rect(fenceX, fenceY, fenceWidth, fenceHeight).fill("#FFFFFF");
     return;
   }
@@ -411,6 +445,7 @@ type FloorStaticParams = {
   bgColor: ColorSource;
   passages: FloorPassages;
   fenceType: FenceType;
+  hallStairs: HallStairs | undefined;
   hasMiddleGap: boolean;
 };
 
@@ -467,7 +502,7 @@ const buildFloorStatic = (context: GraphicsContext, p: FloorStaticParams) => {
   }
 
   // Забор
-  drawFenceShapes(context, p.direction, p.fenceType);
+  drawFenceShapes(context, p.direction, p.fenceType, p.hallStairs);
 };
 
 export class BlockView {
@@ -714,6 +749,7 @@ export class BlockView {
     // Статичный облик этажа: меняем только при изменении ключа
     const passages = this.getPassageTypes();
     const fenceType = block.floors_data?.[floor]?.fence_type ?? "missing";
+    const hallStairs = getHallStairs(block, floor);
     const hasMiddleGap = !(block.is_middle_flight && !isPipe && block.middle_flight !== undefined);
     const staticKey = [
       direction,
@@ -726,6 +762,7 @@ export class BlockView {
       passages.left,
       passages.right,
       fenceType,
+      hallStairs ? `${hallStairs.exitX},${hallStairs.exitY}` : "",
       hasMiddleGap ? "g" : "n",
     ].join("|");
     if (staticKey !== this.staticKey) {
@@ -737,6 +774,7 @@ export class BlockView {
           bgColor: bgColorOf(block),
           passages,
           fenceType,
+          hallStairs,
           hasMiddleGap,
         }),
       );
@@ -827,6 +865,7 @@ export class BlockView {
     const leftData = block.is_middle_flight || block.is_pipe ? undefined : block.left_flight;
     const rightData = block.is_middle_flight || block.is_pipe ? undefined : block.right_flight;
     const middleData = block.is_middle_flight && !block.is_pipe ? block.middle_flight : undefined;
+    const hallStairs = getHallStairs(block, floor);
 
     // Ранний выход: контент динамического слоя не изменился.
     const key = [
@@ -844,11 +883,12 @@ export class BlockView {
       getFlightStatus(block, floor, "right_flight"),
       middleData?.type ?? "",
       getFlightStatus(block, floor, "middle_flight"),
+      hallStairs ? `${hallStairs.up}${hallStairs.exitX},${hallStairs.exitY}` : "",
     ].join("|");
     if (key === this.dynamicKey) return;
     this.dynamicKey = key;
 
-    // Лестницы проходов
+    // Лестницы проходов и посреди коридора
     const stairs: { x: number; y: number; tx: number; ty: number; label: string }[] = [];
     for (const pos of PassagePositions) {
       const type = passages[pos];
@@ -866,6 +906,16 @@ export class BlockView {
         tx: centerX - shift.x,
         ty: centerY - shift.y,
         label: type === "stairs_down" ? "-1" : "+1",
+      });
+    }
+    if (hallStairs) {
+      const [w, h] = getFloorSizes(direction);
+      stairs.push({
+        x: w / 2,
+        y: h / 2,
+        tx: w / 2 + hallStairs.exitX * 40,
+        ty: h / 2 + hallStairs.exitY * 40,
+        label: hallStairs.up ? "+1" : "-1",
       });
     }
     while (this.stairSlots.length < stairs.length) {

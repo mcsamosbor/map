@@ -99,7 +99,12 @@ export const PassageTypes = ["noway", "normal", "stairs_up", "stairs_down"] as c
 export type PassageType = (typeof PassageTypes)[number];
 export type PassagesData = { [position in PassagePosition]?: PassageType } | undefined;
 
-export const FenceTypes = ["missing", "hole", "solid"] as const;
+/**
+ * Что стоит посреди коридора. `stairs_*` — лестница на этаж выше во всю ширину коридора,
+ * в названии торец, у которого её верх. На этаже выше на её месте яма: она не хранится, а
+ * выводится из слота ниже (`getHallStairs`).
+ */
+export const FenceTypes = ["missing", "hole", "solid", "stairs_left", "stairs_right"] as const;
 export type FenceType = (typeof FenceTypes)[number];
 
 export type BlockRawData = {
