@@ -120,14 +120,11 @@ onBeforeUnmount(() => {
     justify-content: space-between;
     align-items: center;
     padding: 8px 12px;
-    // border: 1px solid #ccc;
-    border-radius: 4px;
+    border-radius: var(--radius-field);
     cursor: pointer;
-    background-color: var(--bg-button-color-enabled, #f0f0f0);
-    color: var(--str-button-font-active, #333);
-    transition:
-      background-color 0.2s,
-      border-color 0.2s;
+    background-color: var(--bg-button-color-enabled);
+    color: var(--str-button-font-active);
+    transition: background-color 0.2s;
   }
 
   .select-value {
@@ -155,10 +152,10 @@ onBeforeUnmount(() => {
   /* Состояние disabled */
   &.is-disabled {
     .select-trigger {
+      padding: 0;
       background-color: transparent;
-      color: var(--str-button-font, #999);
-      border-color: #ddd;
-      cursor: not-allowed;
+      color: var(--str-value-font);
+      cursor: default;
     }
   }
 
@@ -173,12 +170,11 @@ onBeforeUnmount(() => {
     list-style: none;
     background: var(--bg-button-color);
     color: var(--str-button-font-active);
-    // border: 1px solid #ccc;
-    border-radius: 4px;
+    border-radius: var(--radius-field);
     max-height: 200px;
     overflow-y: auto;
     z-index: 1000;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   }
 
   .select-option {
@@ -187,13 +183,11 @@ onBeforeUnmount(() => {
     transition: background 0.15s;
 
     &:hover {
-      background: #60a7d6;
+      background: color-mix(in srgb, var(--str-button-font-active) 14%, transparent);
     }
 
     &.is-selected {
-      background: #23354d;
-      font-weight: 500;
-      color: var(--str-button-font-active);
+      background: var(--bg-button-color-enabled);
     }
   }
 

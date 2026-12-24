@@ -34,7 +34,7 @@ const selectMap = (mapId: MapId) => {
   gap: 4px;
   padding: 3px;
   border-radius: 10px;
-  background-color: #252525;
+  background-color: var(--bg-button-color);
 }
 
 .map-switcher-button {
@@ -49,15 +49,15 @@ const selectMap = (mapId: MapId) => {
   font-family: Roboto;
   font-weight: 600;
   font-size: 15px;
-  color: #808080;
+  color: var(--str-button-font);
 
   &:hover:not(:disabled) {
-    color: #a0a0a0;
+    color: var(--str-value-font);
   }
 
   &.enabled {
-    background-color: #60a7d644;
-    color: #60a7d6;
+    background-color: var(--bg-button-color-enabled);
+    color: var(--str-button-font-active);
   }
 
   &:disabled {
@@ -65,7 +65,7 @@ const selectMap = (mapId: MapId) => {
   }
 
   &:focus-visible {
-    outline: 2px solid #60a7d6;
+    outline: 2px solid var(--str-button-font-active);
   }
 }
 </style>

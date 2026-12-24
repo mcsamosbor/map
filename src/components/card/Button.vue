@@ -33,7 +33,7 @@ const emit = defineEmits<{
   align-items: center;
   height: 100%;
   cursor: pointer;
-  border-radius: 2px;
+  border-radius: var(--button-radius, var(--radius-field));
 
   color: var(--str-button-font);
 
@@ -42,6 +42,14 @@ const emit = defineEmits<{
   }
 
   background-color: var(--bg-button-color);
+
+  &:hover {
+    filter: brightness(1.2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--str-button-font-active);
+  }
 }
 
 .block-card-button.enabled {

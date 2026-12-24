@@ -145,6 +145,8 @@ const closeCard = async () => {
   gap: 10px;
   flex-direction: column;
   flex: none;
+  box-sizing: border-box;
+  width: 360px;
   max-height: 100%;
   overflow: hidden;
 
@@ -159,6 +161,13 @@ const closeCard = async () => {
     max-height: 26dvh;
     min-height: 0;
   }
+}
+
+/* Рядом с карточкой ширина не зависит от длины комментария, под ней — во всю колонку */
+.left-menu > .block-comments-panel,
+.left-menu > .thread-panel {
+  min-width: 280px;
+  max-width: 360px;
 }
 
 .pc-search-results {

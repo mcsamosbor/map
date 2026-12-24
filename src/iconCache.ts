@@ -10,3 +10,8 @@ export const getIconContext = (path: string) => {
   iconsCache.set(path, context);
   return context;
 };
+
+/** Очистить кеш значков (при уничтожении рендерера). */
+export const clearIconCache = () => {
+  iconsCache.clear();
+};

@@ -4,7 +4,6 @@ import { useBlocksStore } from "@/stores/blocks";
 import { useSearchStore } from "@/stores/search";
 import { useCanvasContextStore } from "@/stores/canvasContext";
 import { getBlockSearchPlaceTypes, type BlockSearchResult } from "@/search";
-import { CELL_SIZE, getBlockSizes } from "@/const/rendering";
 
 const blocksStore = useBlocksStore();
 const searchStore = useSearchStore();
@@ -12,11 +11,7 @@ const canvasContext = useCanvasContextStore();
 
 function focusResult(result: BlockSearchResult) {
   const block = result.block;
-  const direction = block.direction;
-  const [width, height] = getBlockSizes(direction);
-  const x = block.position_x * CELL_SIZE + width / 2;
-  const y = -block.position_y * CELL_SIZE + height / 2;
-  canvasContext.focusTo(x, y);
+  canvasContext.focusBlock(block);
   // Глобальный слой = базовый слой блока + физический слот этажа из результата
   blocksStore.layer = block.layer + result.floorSlot;
 }

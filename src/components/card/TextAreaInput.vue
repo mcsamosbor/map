@@ -9,7 +9,7 @@ const emit = defineEmits<{
 </script>
 <template>
   <div class="textarea-input" :class="{ enabled: enabled }">
-    <textarea v-model="value" :disabled="!enabled" rows="4" @blur="emit('blur')"></textarea>
+    <textarea v-model="value" :disabled="!enabled" rows="2" @blur="emit('blur')"></textarea>
   </div>
 </template>
 <style lang="scss" scoped>
@@ -17,9 +17,9 @@ const emit = defineEmits<{
   display: flex;
   justify-content: center;
   align-items: center;
-  color: var(--str-button-font);
+  color: var(--str-value-font);
   background-color: var(--bg-button-color);
-  border-radius: 2px;
+  border-radius: var(--radius-field);
   font-family: Roboto;
   font-weight: 600;
 
@@ -34,8 +34,14 @@ const emit = defineEmits<{
     align-items: center;
     text-align: left;
     width: 100%;
-    height: 100%;
     resize: none;
+    /* Высота по тексту: пустая заметка не занимает пол-экрана */
+    field-sizing: content;
+    min-height: 40px;
+    max-height: 160px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 }
 </style>

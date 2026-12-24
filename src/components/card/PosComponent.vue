@@ -20,6 +20,7 @@ defineProps<{
   gap: 5px;
 }
 .pos-label {
+  width: 18px;
   font-family: Roboto;
   font-weight: 600;
   font-size: 18px;

@@ -4,6 +4,7 @@ import Icon from "@/components/common/Icon.vue";
 import { useBlocksStore } from "@/stores/blocks";
 import { useSearchStore } from "@/stores/search";
 import { PLACE_SEARCH_VARIANTS } from "@/search";
+import { BlockTypeNames, PlaceNames } from "@/const/places";
 import { BlockTypes, type BlockType, type SearchPlaceType } from "@/types/block";
 
 const blocksStore = useBlocksStore();
@@ -13,11 +14,23 @@ const debounceTimer = ref<number | null>(null);
 
 const isActive = computed(() => searchStore.isActive);
 
+// Фильтры занимают половину панели, поэтому уступают место открытой карточке блока
+const filtersOpen = ref(blocksStore.selectedBlockId === undefined);
+watch(
+  () => blocksStore.selectedBlockId === undefined,
+  (noCard) => {
+    filtersOpen.value = noCard;
+  },
+);
+const activeFilterCount = computed(
+  () => searchStore.activeBlockTypes.size + searchStore.activePlaceTypes.size,
+);
+
 // Иконки-кнопки типов блоков (sprite-id по имени файла)
 const blockTypeButtons = BlockTypes.map((type) => ({
   type,
   iconName: type,
-  label: type,
+  label: BlockTypeNames[type],
 }));
 
 // Кнопки всех мест (по порядку из PLACE_SEARCH_VARIANTS)
@@ -65,9 +78,19 @@ function clearAll() {
         placeholder="Поиск блока, места или этажа..."
       />
       <button v-if="isActive" class="clear-button" @click="clearAll">✕</button>
+      <button
+        class="filter-button"
+        :class="{ active: filtersOpen || activeFilterCount > 0 }"
+        title="Фильтры"
+        :aria-expanded="filtersOpen"
+        @click="filtersOpen = !filtersOpen"
+      >
+        <Icon name="filter" :size="[20, 20]" />
+        <span v-if="!filtersOpen && activeFilterCount > 0">{{ activeFilterCount }}</span>
+      </button>
     </div>
 
-    <div class="filters">
+    <div v-if="filtersOpen" class="filters">
       <div class="filter-row">
         <span class="filter-label">Блок:</span>
         <button
@@ -75,10 +98,10 @@ function clearAll() {
           :key="btn.type"
           class="filter-button"
           :class="{ active: searchStore.activeBlockTypes.has(btn.type) }"
+          :title="btn.label"
           @click="toggleBlockType(btn.type)"
         >
           <Icon :name="btn.iconName" :size="[24, 24]" />
-          <!-- <span>{{ btn.label }}</span> -->
         </button>
       </div>
       <div class="filter-row places">
@@ -88,6 +111,7 @@ function clearAll() {
           :key="type"
           class="filter-button"
           :class="{ active: searchStore.activePlaceTypes.has(type) }"
+          :title="PlaceNames[type]"
           @click="togglePlaceType(type)"
         >
           <Icon :name="type" :size="[24, 24]" />
@@ -115,19 +139,20 @@ function clearAll() {
 .search-input {
   background-color: var(--bg-button-color);
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-field);
   color: var(--str-button-font);
   padding: 8px 10px;
   outline: none;
   font-family: Roboto;
   font-size: 14px;
   flex: 1;
+  min-width: 0;
   &::placeholder {
     color: var(--str-button-font);
     opacity: 0.6;
   }
   &:focus {
-    outline: 1px solid var(--accent-color, #4a9eff);
+    outline: 1px solid var(--str-button-font-active);
   }
 }
 
@@ -151,19 +176,22 @@ function clearAll() {
 }
 
 .filter-row {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
   gap: 4px;
-  align-items: center;
+
+  .filter-button {
+    width: 100%;
+    padding: 0;
+  }
 }
 
 .filter-label {
+  grid-column: 1 / -1;
   font-family: Roboto;
   font-size: 12px;
   color: var(--str-button-font);
   opacity: 0.7;
-  margin-right: 2px;
 }
 
 .filter-button {
@@ -175,7 +203,7 @@ function clearAll() {
   width: 40px;
   height: 38px;
   padding: 3px 6px;
-  border-radius: 10px;
+  border-radius: var(--radius-button);
   border: 1px solid transparent;
   background-color: var(--bg-button-color);
   color: var(--str-button-font);
@@ -183,11 +211,12 @@ function clearAll() {
   font-family: Roboto;
   font-size: 12px;
   &.active {
-    border-color: var(--accent-color, #4a9eff);
-    background-color: color-mix(in srgb, var(--accent-color, #4a9eff) 20%, transparent);
+    color: var(--str-button-font-active);
+    border-color: var(--str-button-font-active);
+    background-color: color-mix(in srgb, var(--str-button-font-active) 20%, transparent);
   }
   &:hover {
-    opacity: 0.85;
+    filter: brightness(1.2);
   }
 }
 </style>

@@ -15,11 +15,24 @@ import CommentThreadPanel from "@/components/comment/CommentThreadPanel.vue";
 import { useAuthorization } from "@/stores/authorization.ts";
 import Canvas from "@/components/canvas/MainCanvas.vue";
 import { repoManager } from "@/main.ts";
+import { ref, watch } from "vue";
 
 const blocksStore = useBlocksStore();
 const transitionsStore = useTransitionsStore();
 const shopItemsStore = useShopItemsStore();
 const authorization = useAuthorization();
+
+/** Высота нижней панели в процентах экрана (стадии ExpandableFooter: 15, 50, 100). */
+const footerHeight = ref(15);
+// Выбрали блок — приподнимаем свёрнутую панель, иначе карточку не видно
+watch(
+  () => blocksStore.selectedBlockId,
+  (id) => {
+    if (id !== undefined && !blocksStore.isEditing && footerHeight.value < 50) {
+      footerHeight.value = 50;
+    }
+  },
+);
 
 const toggleGlobalEditing = async () => {
   blocksStore.isEditing = !blocksStore.isEditing;
@@ -42,7 +55,14 @@ const closeCard = async () => {
 <template>
   <div class="mobile-view">
     <Canvas></Canvas>
-    <ExpandableFooter>
+    <ExpandableFooter v-model="footerHeight">
+      <BlockCard
+        v-if="blocksStore.selectedBlockId"
+        :block-id="blocksStore.selectedBlockId"
+        @close="closeCard"
+      ></BlockCard>
+      <CommentThreadPanel />
+      <BlockCommentsPanel :block-id="blocksStore.selectedBlockId" />
       <SearchResults class="mobile-search-results"></SearchResults>
       <!-- тут поисковая строка и кнопки -->
       <div class="buttons">
@@ -105,13 +125,6 @@ const closeCard = async () => {
           @click="authorization.signOut"
         ></MenuButton>
       </div>
-      <BlockCard
-        v-if="blocksStore.selectedBlockId"
-        :block-id="blocksStore.selectedBlockId"
-        @close="closeCard"
-      ></BlockCard>
-      <CommentThreadPanel />
-      <BlockCommentsPanel :block-id="blocksStore.selectedBlockId" />
     </ExpandableFooter>
   </div>
 </template>

@@ -3,21 +3,20 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import MobileView from "./mobile/MobileView.vue";
 import PCView from "./pc/PCView.vue";
 
-const isMobile = ref(false);
-let mediaQuery: MediaQueryList | null = null;
+// Вид выбираем сразу, а не после монтирования: иначе на телефоне сперва создаётся карта вида для ПК
+const mediaQuery = window.matchMedia("(max-width: 767px)");
+const isMobile = ref(mediaQuery.matches);
 
 const handleChange = (e: MediaQueryListEvent) => {
   isMobile.value = e.matches;
 };
 
 onMounted(() => {
-  mediaQuery = window.matchMedia("(max-width: 767px)");
-  isMobile.value = mediaQuery.matches;
   mediaQuery.addEventListener("change", handleChange);
 });
 
 onBeforeUnmount(() => {
-  mediaQuery?.removeEventListener("change", handleChange);
+  mediaQuery.removeEventListener("change", handleChange);
 });
 </script>
 

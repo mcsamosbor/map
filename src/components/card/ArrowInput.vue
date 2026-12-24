@@ -45,10 +45,12 @@ const changeValue = (delta: number) => {
   align-items: center;
 }
 .arrow-button {
-  width: 10px;
-  height: 15px;
+  flex: none;
+  width: 16px;
+  height: 20px;
 }
 .input-field {
   width: 42px;
+  height: 20px;
 }
 </style>

@@ -1,5 +1,7 @@
 // stores/canvasContext.ts
+import { CELL_SIZE, getBlockSizes } from "@/const/rendering";
 import type { MapRenderer } from "@/renderer/MapRenderer";
+import type { BlockData } from "@/types/block";
 import { defineStore } from "pinia";
 import { ref, shallowRef } from "vue";
 
@@ -21,6 +23,12 @@ export const useCanvasContextStore = defineStore("canvasContext", () => {
 
   function focusTo(x: number, y: number) {
     mapRenderer.value?.moveTo(x, y);
+  }
+
+  /** Поставить блок в центр карты. */
+  function focusBlock(block: BlockData) {
+    const [width, height] = getBlockSizes(block.direction);
+    focusTo(block.position_x * CELL_SIZE + width / 2, -block.position_y * CELL_SIZE + height / 2);
   }
 
   function showContextMenu(worldX: number, worldY: number, screenX: number, screenY: number) {
@@ -52,6 +60,7 @@ export const useCanvasContextStore = defineStore("canvasContext", () => {
     isTouchDevice,
     focusRequest,
     focusTo,
+    focusBlock,
     showContextMenu,
     showCross,
     hideAll,

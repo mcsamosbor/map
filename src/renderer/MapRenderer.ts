@@ -1,3 +1,4 @@
+import { clearContextCache } from "@/renderer/contextCache";
 import {
   Application,
   Container,
@@ -9,7 +10,7 @@ import {
 import { Viewport } from "pixi-viewport";
 import commentIconRaw from "@/assets/icons/comment.svg?raw";
 import { CELL_SIZE, GAP, PART_SIZE, PASSAGE_WIDTH, rIcon } from "@/const/rendering";
-import { getIconContext } from "@/iconCache";
+import { clearIconCache, getIconContext } from "@/iconCache";
 import { useBlocksStore } from "@/stores/blocks";
 import { useCanvasContextStore } from "@/stores/canvasContext";
 import { useCommentsStore } from "@/stores/comments";
@@ -292,8 +293,14 @@ export class MapRenderer {
 
   resize(width: number, height: number) {
     if (this.destroyed) return;
+    // Центр карты остаётся в центре: иначе выбранный блок уезжает, когда на телефоне
+    // поднимается нижняя панель
+    const { x, y } = this.viewport.center;
     this.app.renderer.resize(width, height);
     this.viewport.resize(width, height);
+    this.viewport.moveCenter(x, y);
+    // Смена размера очищает канвас — рисуем сразу, иначе карта мигает
+    this.app.render();
   }
 
   destroy() {
@@ -317,6 +324,11 @@ export class MapRenderer {
     this.commentNodes = [];
     this.viewport.destroy({ children: true });
     this.app.destroy(true, { children: true, texture: true, context: true });
+    // Общие фигуры построены для уничтоженного рендерера, и Pixi считает их готовыми:
+    // следующая карта (вид ПК/телефон) не нарисовала бы блоки, значки и переходы
+    clearContextCache();
+    clearIconCache();
+    for (const context of Object.values(transitionContexts)) context.dirty = true;
   }
 
   // ---- Синхронизация сцены ----

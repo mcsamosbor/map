@@ -27,21 +27,32 @@ const emit = defineEmits<{
 
   width: 40px;
   height: 38px;
-  background-color: #252525;
-  color: #808080;
+  background-color: var(--bg-button-color);
+  color: var(--str-button-font);
   fill: currentColor;
+  font-family: Roboto;
+  font-weight: 600;
+  font-size: 14px;
 
-  border-radius: 10px;
+  border-radius: var(--radius-button);
 
   cursor: pointer;
 }
 
+.menu-button:hover {
+  filter: brightness(1.2);
+}
+
+.menu-button:focus-visible {
+  outline: 2px solid var(--str-button-font-active);
+}
+
 .menu-button.enabled {
-  background-color: #60a7d644;
-  color: #60a7d6;
+  background-color: var(--bg-button-color-enabled);
+  color: var(--str-button-font-active);
 }
 
 .menu-button.active {
-  color: #5ca0cc;
+  color: var(--str-button-font-active);
 }
 </style>

@@ -10,4 +10,12 @@
 
   --str-button-font: #808080;
   --str-button-font-active: #60a7d6;
+  /* Данные (название блока, этажи) светлее подписей и значков */
+  --str-value-font: #a0a0a0;
+
+  --line-color: #333333;
+
+  /* Скругления: кнопки и панели / поля ввода и мелкие кнопки */
+  --radius-button: 10px;
+  --radius-field: 5px;
 }

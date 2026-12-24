@@ -14,6 +14,7 @@ import {
   BlockDirections,
   FlightTypes,
   IsSafePlace,
+  PlaceTypes,
   ProfessionPlaces,
   getFloorDisplayBySlot,
   getFloorHeight,
@@ -25,11 +26,18 @@ import {
 import { useAuthorization } from "@/stores/authorization.ts";
 import PlaceInput from "./PlaceInput.vue";
 import PlacesInput from "./PlacesInput.vue";
+import PlaceFloors from "./PlaceFloors.vue";
+import { BlockTypeNames, PlaceNames } from "@/const/places";
 import { useBlocksStore } from "@/stores/blocks";
+import { useMapStore } from "@/stores/map";
 import { useShopItemsStore } from "@/stores/shopItems";
+import { useShopsStore } from "@/stores/shops";
 import { nextValue, pluralize } from "@/utils";
+import { createBlockLink } from "@/utils/blockLink";
+import { ShopPosts } from "@/utils/shopGoods";
 import type { ItemData, ItemId } from "@/types/item";
 import ItemIcon from "../shop/ItemIcon.vue";
+import BlockShops from "../shop/BlockShops.vue";
 import TagFilter from "../shop/TagFilter.vue";
 
 const blocksStore = useBlocksStore();
@@ -102,19 +110,53 @@ const blockType = computed({
     }
   },
 });
-const blockTypeOptions: { label: string; value: BlockType }[] = [
-  { label: "Жилой", value: "residential" },
-  { label: "Разрушенный", value: "destroyed" },
-  { label: "Мясной", value: "infected" },
-  { label: "Ледяной", value: "frozen" },
-  { label: "Грибной", value: "mushroom" },
-];
+const blockTypeOptions = (Object.entries(BlockTypeNames) as [BlockType, string][]).map(
+  ([value, label]) => ({ label, value }),
+);
 
 const canCreateOptions: { label: string; value: boolean | undefined }[] = [
   { label: "Неизвестно", value: undefined },
   { label: "Да", value: true },
   { label: "Нет", value: false },
 ];
+
+const blockTypeLabel = computed(() =>
+  blockData.value?.is_pipe ? "Трубный" : BlockTypeNames[blockData.value?.type ?? "residential"],
+);
+const canCreateLabel = computed(
+  () => canCreateOptions.find(({ value }) => value === blockData.value?.can_create_block)?.label,
+);
+
+const removeBlock = async () => {
+  const block = blockData.value;
+  if (!block) return;
+  if (!window.confirm(`Удалить блок ${block.name}? Вернуть его будет нельзя.`)) return;
+  await blocksStore.deleteBlock(block.id);
+  // Удалённый блок отправлять на сервер уже не нужно
+  blocksStore.editedBlocks.delete(block.id);
+  emit("close");
+};
+
+const mapStore = useMapStore();
+/** Ссылка только что скопирована — кнопка ненадолго подсвечивается. */
+const linkCopied = ref(false);
+let linkCopiedTimer: number | undefined;
+const copyLink = async () => {
+  if (!blockData.value) return;
+  const link = createBlockLink(blockData.value, mapStore.mapId, blocksStore.layer);
+  try {
+    await navigator.clipboard.writeText(link);
+  } catch {
+    // Браузер не дал доступ к буферу — показываем ссылку, чтобы скопировать вручную
+    window.prompt("Ссылка на блок", link);
+    return;
+  }
+  linkCopied.value = true;
+  window.clearTimeout(linkCopiedTimer);
+  linkCopiedTimer = window.setTimeout(() => {
+    linkCopied.value = false;
+  }, 1500);
+};
 
 const directionToDegree = {
   up: 0,
@@ -149,6 +191,20 @@ const changePosition = (x: number, y: number) => {
 const authorization = useAuthorization();
 
 const shopItemsStore = useShopItemsStore();
+
+const shopsStore = useShopsStore();
+watch(
+  () => props.blockId,
+  (blockId) => void shopsStore.load(blockId),
+  { immediate: true },
+);
+/** Есть ли в блоке торгоматы (записанные или у постов) — тогда кнопка магазина голубая. */
+const hasGoods = computed(
+  () =>
+    saleItems.value.length > 0 ||
+    shopsStore.getShops(props.blockId).length > 0 ||
+    ShopPosts.some((post) => getPlaceFloors(post).length > 0),
+);
 
 const isShopOpen = ref(false);
 const toggleShop = () => {
@@ -214,44 +270,83 @@ const safePlaces = computed(() =>
     : [],
 );
 
-const placeTypesExist = (types: readonly PlaceType[]) =>
-  blockData.value?.places?.some(({ type }) => types.includes(type)) ?? false;
+type PlaceView = {
+  key: string;
+  icon: string;
+  size: [number, number];
+  name: string;
+  floors: number[];
+};
 
-const hasRoofFloodBalcony = computed(
-  () =>
-    isEditing.value ||
-    !!blockData.value?.has_roof ||
-    blockData.value?.flood_floor != null ||
-    !!blockData.value?.has_balcony,
+const getPlaceFloors = (type: PlaceType): number[] =>
+  (blockData.value?.places ?? []).filter((p) => p.type === type).map((p) => p.floor);
+
+/** Верхний ряд просмотра: то, что есть почти в каждом блоке, и особенности самого блока. */
+const mainPlaces = computed<PlaceView[]>(() => {
+  const block = blockData.value;
+  if (!block) return [];
+  const places: PlaceView[] = [
+    { key: "generator", size: [14, 18], floors: getPlaceFloors("generator") },
+    { key: "board", size: [18, 18], floors: getPlaceFloors("board") },
+    { key: "mail", size: [18, 16], floors: getPlaceFloors("mail") },
+  ]
+    .filter(({ floors }) => floors.length > 0)
+    .map(({ key, size, floors }) => ({
+      key,
+      icon: key,
+      size: size as [number, number],
+      name: PlaceNames[key as PlaceType],
+      floors,
+    }));
+  if (block.has_roof) {
+    const floors = [(block.max_floor ?? 0) + 1];
+    places.push({ key: "roof", icon: "roof", size: [18, 15], name: PlaceNames.roof, floors });
+  }
+  if (typeof block.flood_floor === "number") {
+    const floors = [block.flood_floor];
+    places.push({ key: "flood", icon: "flood", size: [18, 15], name: PlaceNames.flood, floors });
+  }
+  if (block.has_balcony) {
+    const name = PlaceNames.balcony;
+    places.push({ key: "balcony", icon: "balcony", size: [17, 18], name, floors: [] });
+  }
+  return places;
+});
+
+/** Остальные места просмотра — одной сеткой. */
+const otherPlaces = computed<PlaceView[]>(() => {
+  const toView = (type: PlaceType): PlaceView => ({
+    key: type,
+    icon: type,
+    size: [24, 24],
+    name: PlaceNames[type],
+    floors: getPlaceFloors(type),
+  });
+  const safe: PlaceView = {
+    key: "safe",
+    icon: "safe",
+    size: [24, 24],
+    name: "Безопасные места",
+    floors: safePlaces.value,
+  };
+  return [...ProfessionPlaces.map(toView), safe, ...PlaceTypes.map(toView)].filter(
+    ({ floors }) => floors.length > 0,
+  );
+});
+
+/** Группы полей при правке; новый вид места из PlaceTypes сам попадает в удобства. */
+const EntertainmentPlaces: readonly PlaceType[] = ["theatre", "hospital", "party"];
+const AmenityPlaces: readonly PlaceType[] = PlaceTypes.filter(
+  (type) => !EntertainmentPlaces.includes(type),
 );
 
-const hasProfessions = computed(() => isEditing.value || placeTypesExist(ProfessionPlaces));
-
-const hasEntertainment = computed(
-  () =>
-    isEditing.value ||
-    safePlaces.value.length > 0 ||
-    placeTypesExist(["theatre", "hospital", "party"]),
-);
-
-const hasAmenities = computed(
-  () =>
-    isEditing.value ||
-    placeTypesExist([
-      "laundry",
-      "shower",
-      "toilet",
-      "postal",
-      "gym",
-      "overview",
-      "racing",
-      "hockey",
-      "spleef",
-      "pool",
-      "warehouse",
-      "gallery",
-    ]),
-);
+const MAX_PLACE_COLUMNS = 6;
+/** Колонок столько, чтобы ряды заполняли ширину и были одинаковой длины: 8 мест — 4 и 4, а не 6 и 2. */
+const placeColumns = computed(() => {
+  const count = otherPlaces.value.length;
+  const rows = Math.ceil(count / MAX_PLACE_COLUMNS);
+  return Math.ceil(count / Math.max(rows, 1));
+});
 
 const floodFloor = computed<number | null | string>({
   get: () => blockData.value?.flood_floor ?? null,
@@ -273,31 +368,42 @@ const floodFloor = computed<number | null | string>({
       <HeaderButton
         name="shop"
         :size="[22.5, 20]"
-        :active="isShopOpen"
+        :active="hasGoods || isShopOpen"
+        :enabled="isShopOpen"
+        title="Торгоматы"
         @click="toggleShop"
       ></HeaderButton>
       <HeaderButton
-        v-if="isEditor"
-        name="trash"
-        :size="[20, 23]"
+        name="copy"
+        :size="[18, 22]"
         :active="true"
-        @click="blocksStore.deleteBlock(blockData.id)"
+        :enabled="linkCopied"
+        :title="linkCopied ? 'Ссылка скопирована' : 'Скопировать ссылку на блок'"
+        @click="copyLink"
       ></HeaderButton>
       <HeaderButton
         v-if="isEditor"
         name="pen"
         :size="[20, 20]"
         :active="true"
+        :enabled="isEditing"
         @click="() => toggleEditing()"
       ></HeaderButton>
       <HeaderButton
+        v-if="isEditor"
+        name="trash"
+        :size="[20, 23]"
+        :active="true"
+        @click="removeBlock"
+      ></HeaderButton>
+      <HeaderButton
+        class="close-button"
         name="cross"
         :size="[20, 20]"
         :active="true"
         @click="emit('close')"
       ></HeaderButton>
     </div>
-    <span class="line"></span>
     <div class="short-info">
       <div class="info">
         <div class="main-info">
@@ -308,7 +414,7 @@ const floodFloor = computed<number | null | string>({
               :enabled="isEditing"
             ></ValueInput>
           </div>
-          <div class="floors-info">
+          <div v-if="isEditing || !blockData.is_pipe" class="floors-info">
             <div class="max-floor">
               <Icon name="circle_up" :size="[18, 18]"></Icon>
               <div class="floor-input">
@@ -323,10 +429,9 @@ const floodFloor = computed<number | null | string>({
             </div>
           </div>
         </div>
-        <div class="flights-info">
-          <div class="left-flight-button">
+        <div v-if="isEditing || !blockData.is_pipe" class="flights-info">
+          <div v-show="isEditing" class="left-flight-button">
             <Button
-              v-show="isEditing"
               name="arrow_left"
               :size="[13.2, 22]"
               :enabled="isEditing"
@@ -359,9 +464,8 @@ const floodFloor = computed<number | null | string>({
             </div>
           </div>
 
-          <div class="right-flight-button">
+          <div v-show="isEditing" class="right-flight-button">
             <Button
-              v-show="isEditing"
               name="arrow_left"
               :size="[13.2, 22]"
               :enabled="isEditing"
@@ -370,11 +474,6 @@ const floodFloor = computed<number | null | string>({
             ></Button>
           </div>
         </div>
-      </div>
-      <span class="line vertical"></span>
-      <div class="extra-buttons">
-        <HeaderButton name="copy" :size="[18, 22]"></HeaderButton>
-        <HeaderButton name="path" :size="[20, 20]"></HeaderButton>
       </div>
     </div>
     <template v-if="isShopOpen">
@@ -406,98 +505,125 @@ const floodFloor = computed<number | null | string>({
           <span v-if="shopEditItems.length === 0" class="shop-list-empty">Нет предметов</span>
         </div>
       </template>
-      <div v-else class="shop-list">
+      <BlockShops v-if="!isEditing" :block="blockData"></BlockShops>
+      <div v-if="!isEditing && saleItems.length > 0" class="shop-list">
         <div v-for="item in saleItems" :key="item.id" class="shop-list-item">
           <span class="shop-list-count">{{ item.count }}x</span>
           <ItemIcon :icon="item.icon" :size="[24, 24]"></ItemIcon>
           <span class="shop-list-price">- {{ item.price }} {{ talonWord(item.price) }}</span>
         </div>
-        <span v-if="saleItems.length === 0" class="shop-list-empty">Магазин пуст</span>
+      </div>
+    </template>
+    <template v-else-if="!isEditing">
+      <span class="line"></span>
+      <div class="block-summary">
+        <span>Тип блока:</span>
+        <span class="summary-value">{{ blockTypeLabel }}</span>
+        <span>Можно создать блок:</span>
+        <span class="summary-value">{{ canCreateLabel }}</span>
+      </div>
+      <p v-if="isEditor && blockData.editor_info" class="editor-note">
+        {{ blockData.editor_info }}
+      </p>
+      <span v-if="mainPlaces.length + otherPlaces.length > 0" class="line"></span>
+      <div v-if="mainPlaces.length > 0" class="places-row">
+        <PlaceFloors
+          v-for="{ key, ...place } in mainPlaces"
+          :key="key"
+          v-bind="place"
+          :block="blockData"
+          horizontal
+        ></PlaceFloors>
+      </div>
+      <div v-if="otherPlaces.length > 0" class="places-grid">
+        <PlaceFloors
+          v-for="{ key, ...place } in otherPlaces"
+          :key="key"
+          v-bind="place"
+          :block="blockData"
+        ></PlaceFloors>
       </div>
     </template>
     <template v-else>
-      <template v-if="isEditor">
-        <span class="line"></span>
-        <div class="structure-info">
-          <div class="position-info">
-            <PosComponent
-              label="X"
-              :enabled="isEditing"
-              v-model="blockData.position_x"
-            ></PosComponent>
-            <PosComponent
-              label="Y"
-              :enabled="isEditing"
-              v-model="blockData.position_y"
-            ></PosComponent>
-            <PosComponent
-              label="L"
-              :enabled="isEditing"
-              :model-value="blockData.layer"
-              @update:model-value="changeLayer"
-            ></PosComponent>
-            <div
-              v-if="isEditing"
-              class="keep-passages"
-              title="Включено: при смене L проходы и переходы остаются на своих слоях карты (блок перенумеровали). Выключено: блок сдвигается целиком, вместе с ними."
-            >
-              <Checkbox v-model="keepPassages" :enabled="true" mini></Checkbox>
-              <span>Проходы на месте</span>
-            </div>
-          </div>
-          <div class="rotation-info" :class="{ enabled: isEditing }">
-            <div class="controller-row">
-              <Icon name="circle_up" :size="[30, 30]" @click="changePosition(0, 1)"></Icon>
-            </div>
-            <div class="controller-row">
-              <Icon
-                name="circle_up"
-                :size="[30, 30]"
-                :style="{ rotate: '-90deg' }"
-                @click="changePosition(-1, 0)"
-              ></Icon>
-              <Icon
-                name="v_arrow"
-                :size="[30, 30]"
-                :style="{ rotate: `${directionToDegree[blockData.direction]}deg` }"
-                @click="changeRotation"
-              ></Icon>
-              <Icon
-                name="circle_up"
-                :size="[30, 30]"
-                :style="{ rotate: '90deg' }"
-                @click="changePosition(1, 0)"
-              ></Icon>
-            </div>
-            <div class="controller-row">
-              <Icon
-                name="circle_up"
-                :size="[30, 30]"
-                :style="{ rotate: '180deg' }"
-                @click="changePosition(0, -1)"
-              ></Icon>
-            </div>
-          </div>
-          <div class="type-info">
-            <div class="type-info-item">
-              <Icon name="double_floor" :size="[30, 30]"></Icon>
-              <FloorHeightButton v-model="floorHeight" :enabled="isEditing"></FloorHeightButton>
-            </div>
-            <div class="type-info-item">
-              <Icon name="pipe" :size="[30, 30]"></Icon>
-              <Checkbox v-model="blockData.is_pipe" :enabled="isEditing"></Checkbox>
-            </div>
-          </div>
-        </div>
-        <div class="editor-info">
-          <span class="editor-info-label">Заметка</span>
-          <TextAreaInput
-            v-model="blockData.editor_info"
+      <span class="line"></span>
+      <div class="structure-info">
+        <div class="position-info">
+          <PosComponent
+            label="X"
             :enabled="isEditing"
-            class="editor-info-input"
-          ></TextAreaInput>
+            v-model="blockData.position_x"
+          ></PosComponent>
+          <PosComponent
+            label="Y"
+            :enabled="isEditing"
+            v-model="blockData.position_y"
+          ></PosComponent>
+          <PosComponent
+            label="L"
+            :enabled="isEditing"
+            :model-value="blockData.layer"
+            @update:model-value="changeLayer"
+          ></PosComponent>
+          <div
+            class="keep-passages"
+            title="Включено: при смене L проходы и переходы остаются на своих слоях карты (блок перенумеровали). Выключено: блок сдвигается целиком, вместе с ними."
+          >
+            <Checkbox v-model="keepPassages" :enabled="true" mini></Checkbox>
+            <span>Проходы на месте</span>
+          </div>
         </div>
-      </template>
+        <div class="rotation-info" :class="{ enabled: isEditing }">
+          <div class="controller-row">
+            <Icon name="circle_up" :size="[30, 30]" @click="changePosition(0, 1)"></Icon>
+          </div>
+          <div class="controller-row">
+            <Icon
+              name="circle_up"
+              :size="[30, 30]"
+              :style="{ rotate: '-90deg' }"
+              @click="changePosition(-1, 0)"
+            ></Icon>
+            <Icon
+              name="v_arrow"
+              :size="[30, 30]"
+              :style="{ rotate: `${directionToDegree[blockData.direction]}deg` }"
+              @click="changeRotation"
+            ></Icon>
+            <Icon
+              name="circle_up"
+              :size="[30, 30]"
+              :style="{ rotate: '90deg' }"
+              @click="changePosition(1, 0)"
+            ></Icon>
+          </div>
+          <div class="controller-row">
+            <Icon
+              name="circle_up"
+              :size="[30, 30]"
+              :style="{ rotate: '180deg' }"
+              @click="changePosition(0, -1)"
+            ></Icon>
+          </div>
+        </div>
+        <div class="type-info">
+          <div class="type-info-item">
+            <Icon name="double_floor" :size="[30, 30]"></Icon>
+            <FloorHeightButton v-model="floorHeight" :enabled="isEditing"></FloorHeightButton>
+          </div>
+          <div class="type-info-item">
+            <Icon name="pipe" :size="[30, 30]"></Icon>
+            <Checkbox v-model="blockData.is_pipe" :enabled="isEditing"></Checkbox>
+          </div>
+        </div>
+      </div>
+      <div class="editor-info">
+        <span class="editor-info-label">Заметка</span>
+        <TextAreaInput
+          v-model="blockData.editor_info"
+          :enabled="isEditing"
+          class="editor-info-input"
+        ></TextAreaInput>
+      </div>
       <span class="line"></span>
       <div class="block-type-info">
         <span>Тип блока: </span>
@@ -539,177 +665,57 @@ const floodFloor = computed<number | null | string>({
           horizontal
         ></PlacesInput>
       </div>
-      <template v-if="hasRoofFloodBalcony">
-        <span class="line"></span>
-        <div class="places-row">
-          <div class="place-input" v-if="blockData.has_roof || isEditing">
-            <Icon :name="'roof'" :size="[18, 15]" />
-            <Checkbox
-              v-if="isEditing"
-              v-model="blockData.has_roof"
-              :enabled="isEditing"
-              :mini="true"
-            ></Checkbox>
-            <ValueInput
-              v-else
-              class="place-floor-input"
-              :model-value="blockData.has_roof ? (blockData.max_floor ?? 0) + 1 : undefined"
-            />
-          </div>
-          <div class="place-input" v-if="blockData.flood_floor != null || isEditing">
-            <Icon :name="'flood'" :size="[18, 15]" />
-            <ValueInput class="place-floor-input" :enabled="isEditing" v-model="floodFloor" />
-          </div>
-          <div class="place-input" v-if="blockData.has_balcony || isEditing">
-            <Icon :name="'balcony'" :size="[17, 18]"></Icon>
-            <Checkbox
-              v-if="isEditing"
-              v-model="blockData.has_balcony"
-              :enabled="isEditing"
-              :mini="true"
-            ></Checkbox>
-          </div>
-        </div>
-      </template>
-      <template v-if="hasProfessions">
-        <span class="line"></span>
-        <div class="professions-row">
-          <PlacesInput
-            :what="'liquidator'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'repairman'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'cleaner'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'plumber'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-        </div>
-      </template>
-      <template v-if="hasEntertainment">
-        <span class="line"></span>
-        <div class="places-row">
-          <div v-if="safePlaces.length > 0" class="places-input">
-            <Icon name="safe" :size="[24, 24]" />
-            <ValueInput
-              v-for="(value, index) in safePlaces"
-              :key="index"
-              class="place-floor-input"
-              v-bind:model-value="value?.toString()"
-            />
-          </div>
-          <PlacesInput
-            :what="'theatre'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'hospital'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'party'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-        </div>
-      </template>
-      <template v-if="hasAmenities">
-        <span class="line"></span>
-        <div class="amenities-row">
-          <PlacesInput
-            :what="'laundry'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'shower'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'toilet'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'postal'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'gym'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'overview'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'racing'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'hockey'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'spleef'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'pool'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'warehouse'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-          <PlacesInput
-            :what="'gallery'"
-            :size="[24, 24]"
-            v-model="blockData.places"
-            :enabled="isEditing"
-          ></PlacesInput>
-        </div>
-      </template>
       <span class="line"></span>
+      <div class="places-row">
+        <div class="place-input">
+          <Icon :name="'roof'" :size="[18, 15]" />
+          <Checkbox v-model="blockData.has_roof" :enabled="isEditing" :mini="true"></Checkbox>
+        </div>
+        <div class="place-input">
+          <Icon :name="'flood'" :size="[18, 15]" />
+          <ValueInput class="place-floor-input" :enabled="isEditing" v-model="floodFloor" />
+        </div>
+        <div class="place-input">
+          <Icon :name="'balcony'" :size="[17, 18]"></Icon>
+          <Checkbox v-model="blockData.has_balcony" :enabled="isEditing" :mini="true"></Checkbox>
+        </div>
+      </div>
+      <span class="line"></span>
+      <div class="edit-grid">
+        <PlacesInput
+          v-for="type in ProfessionPlaces"
+          :key="type"
+          v-model="blockData.places"
+          :what="type"
+          :size="[24, 24]"
+          :title="PlaceNames[type]"
+          enabled
+        ></PlacesInput>
+      </div>
+      <span class="line"></span>
+      <div class="edit-grid">
+        <PlacesInput
+          v-for="type in EntertainmentPlaces"
+          :key="type"
+          v-model="blockData.places"
+          :what="type"
+          :size="[24, 24]"
+          :title="PlaceNames[type]"
+          enabled
+        ></PlacesInput>
+      </div>
+      <span class="line"></span>
+      <div class="edit-grid amenities">
+        <PlacesInput
+          v-for="type in AmenityPlaces"
+          :key="type"
+          v-model="blockData.places"
+          :what="type"
+          :size="[24, 24]"
+          :title="PlaceNames[type]"
+          enabled
+        ></PlacesInput>
+      </div>
     </template>
   </div>
 </template>
@@ -718,7 +724,7 @@ const floodFloor = computed<number | null | string>({
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 15px;
+  padding: 5px 0;
   color: var(--str-button-font);
   font-family: Roboto;
   overflow-y: auto;
@@ -730,24 +736,25 @@ const floodFloor = computed<number | null | string>({
   width: 100%;
   display: flex;
   flex-direction: row;
-  justify-content: space-between;
+  gap: 10px;
   align-items: center;
+}
+
+.close-button {
+  margin-left: auto;
 }
 
 .line {
   height: 2px;
   width: 100%;
-  background-color: var(--bg-icon-button);
-}
-.line.vertical {
-  width: 2px;
-  height: 100%;
+  flex: none;
+  background-color: var(--line-color);
 }
 
 .short-info {
   display: flex;
   flex-direction: row;
-  gap: 5px;
+  gap: 10px;
   width: 100%;
 }
 
@@ -763,19 +770,20 @@ const floodFloor = computed<number | null | string>({
 .main-info {
   display: flex;
   flex-direction: row;
-  gap: 6px;
+  gap: 10px;
+  width: 100%;
 }
 
 .structure-info {
   display: flex;
   flex-direction: row;
-  justify-content: space-evenly;
+  justify-content: space-between;
 }
 
 .position-info {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 15px;
   justify-content: center;
 }
 
@@ -812,13 +820,15 @@ const floodFloor = computed<number | null | string>({
 }
 
 .block-name {
-  width: 152px;
+  flex: 1;
+  min-width: 0;
   height: 51px;
   font-size: 44px;
 }
 
 .block-name-input {
-  border-radius: 8px;
+  height: 100%;
+  border-radius: var(--radius-button);
 }
 
 .floors-info {
@@ -840,6 +850,11 @@ const floodFloor = computed<number | null | string>({
   width: 32px;
   height: 20px;
   font-size: 18px;
+
+  .value-input {
+    flex: 1;
+    height: 100%;
+  }
 }
 
 .flights-info {
@@ -847,7 +862,9 @@ const floodFloor = computed<number | null | string>({
   flex-direction: row;
   justify-content: space-between;
   align-items: center;
+  gap: 5px;
   width: 100%;
+  min-height: 28px;
 }
 
 .left-flight-button,
@@ -862,8 +879,6 @@ const floodFloor = computed<number | null | string>({
   justify-content: space-between;
   align-items: center;
   flex: 1;
-  padding-right: 5px;
-  padding-left: 5px;
 }
 
 .left-flight,
@@ -891,10 +906,17 @@ const floodFloor = computed<number | null | string>({
 .block-type-info {
   display: flex;
   flex-direction: row;
-  gap: 5px;
+  gap: 10px;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   font-weight: 600;
+  white-space: nowrap;
+
+  /* Одинаковая ширина ставит значения обеих строк друг под другом */
+  .custom-select {
+    flex: none;
+    width: 160px;
+  }
 }
 
 .editor-info {
@@ -919,23 +941,59 @@ const floodFloor = computed<number | null | string>({
   }
 }
 
-.places-row {
-  display: flex;
-  flex-direction: row;
-  align-items: start;
-  justify-content: space-evenly;
+.block-summary {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  gap: 8px 10px;
+  font-weight: 600;
 }
 
-.amenities-row {
+.summary-value {
+  color: var(--str-value-font);
+  text-align: right;
+}
+
+.editor-note {
+  margin: 0;
+  color: var(--str-value-font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.places-row {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: start;
-  justify-content: start;
+  justify-content: space-evenly;
   gap: 10px;
+}
+
+.places-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: center;
+  row-gap: 14px;
+  margin-top: 4px;
 
   > * {
-    flex: 0 0 calc((100% - 50px) / 6);
+    width: calc(100% / v-bind(placeColumns));
+  }
+}
+
+/* Ряды полей при правке: колонки делят ширину поровну */
+.edit-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: start;
+
+  &.amenities {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    row-gap: 10px;
   }
 }
 
@@ -955,13 +1013,6 @@ const floodFloor = computed<number | null | string>({
 .place-floor-input {
   width: 32px;
   height: 20px;
-}
-
-.professions-row {
-  display: flex;
-  flex-direction: row;
-  justify-content: space-evenly;
-  align-items: start;
 }
 
 .shop-list {
@@ -1038,49 +1089,5 @@ const floodFloor = computed<number | null | string>({
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.shop-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.shop-editor-title {
-  font-weight: 600;
-}
-
-.shop-editor-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.shop-editor-item {
-  display: flex;
-  width: 32px;
-  height: 32px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  background-color: var(--bg-button-color);
-  color: var(--str-button-font);
-  cursor: pointer;
-  border: 2px solid transparent;
-
-  &:hover {
-    color: var(--str-button-font-active);
-  }
-
-  &.selected {
-    color: var(--str-button-font-active);
-    border-color: var(--bg-icon-button-active);
-    background-color: var(--bg-button-color-enabled);
-  }
-}
-</style>
-<style>
-.places-row .icon {
-  color: var(--str-button-font);
 }
 </style>

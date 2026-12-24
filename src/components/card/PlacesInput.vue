@@ -90,7 +90,14 @@ const handleBlur = (item: PlaceData) => {
       :enabled="enabled"
       @blur="handleBlur(item)"
     />
-    <Button v-if="enabled" :name="'plus'" :size="[9, 10]" @click="handleAdd"></Button>
+    <Button
+      v-if="enabled"
+      class="place-add"
+      :name="'plus'"
+      :size="[9, 10]"
+      title="Добавить"
+      @click="handleAdd"
+    ></Button>
   </div>
 </template>
 
@@ -103,9 +110,15 @@ const handleBlur = (item: PlaceData) => {
 
   &.horizontal {
     flex-direction: row;
+    flex-wrap: wrap;
   }
 }
 
+.place-add {
+  flex: none;
+}
+
+.place-add,
 .place-floor-input {
   width: 32px;
   height: 20px;

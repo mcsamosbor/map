@@ -26,11 +26,11 @@ const emit = defineEmits<{
 </template>
 <style lang="scss" scoped>
 .header-button {
-  width: 44px;
-  height: 44px;
+  --button-radius: var(--radius-button);
+  width: 40px;
+  height: 38px;
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 3px 2px;
 }
 </style>

@@ -2,6 +2,7 @@ import { useBlocksStore } from "@/stores/blocks";
 import { useTransitionsStore } from "@/stores/transitions";
 import { useCommentsStore } from "@/stores/comments";
 import { useShopItemsStore } from "@/stores/shopItems";
+import { useShopsStore } from "@/stores/shops";
 import { useMapStore } from "@/stores/map";
 import { useSearchStore } from "@/stores/search";
 import { setMapIdToUrl, type MapId } from "@/types/map";
@@ -17,6 +18,8 @@ import { SupabaseCommentRepository } from "@/repository/comment/supabase_repo";
 import { MockShopItemsRepository } from "@/repository/shop_items/mock_repo";
 import type { ShopItemsRepository } from "@/repository/shop_items/repo";
 import { SupabaseShopItemsRepository } from "@/repository/shop_items/supabase_repo";
+import { MockShopRepository } from "@/repository/shop/mock_repo";
+import { SupabaseShopRepository } from "@/repository/shop/supabase_repo";
 
 export type RepositoryType = "mock" | "supabase";
 
@@ -131,6 +134,9 @@ export class RepositoryManager {
     const mapId = useMapStore().mapId;
     const { blockRepo, transitionRepo, commentRepo, shopItemsRepo } = this.getRepositories(type);
 
+    useShopsStore().setRepository(
+      type === "mock" ? new MockShopRepository() : new SupabaseShopRepository(),
+    );
     await Promise.all([
       useBlocksStore().setRepository(blockRepo, mapId),
       useTransitionsStore().setRepository(transitionRepo, mapId),
