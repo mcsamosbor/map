@@ -22,6 +22,9 @@ export const useAuthorization = defineStore("authorization", {
     isEditor: (state) => {
       return ["editor", "admin"].some((r) => state.roles.includes(r));
     },
+    isModerator: (state): boolean => {
+      return ["moderator", "admin"].some((r) => state.roles.includes(r));
+    },
     username: (state) => {
       return state.user?.user_metadata.custom_claims.global_name ?? "Unknown";
     },
@@ -74,7 +77,10 @@ export const useAuthorization = defineStore("authorization", {
       if (error) console.error("Ошибка выхода:", error.message);
     },
     async updateRoles() {
-      if (!this.user) return;
+      if (!this.user) {
+        this.roles = [];
+        return;
+      }
       const { data, error } = await supabase
         .from("user_roles")
         .select("role_id")

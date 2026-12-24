@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import MapSwitcher from "@/components/common/MapSwitcher.vue";
 import MenuButton from "@/components/common/MenuButton.vue";
+import UserAvatar from "@/components/common/UserAvatar.vue";
+import GalleryButton from "@/components/photo/GalleryButton.vue";
 import ExpandableFooter from "./ExpandableFooter.vue";
 import ShopItemsSettings from "@/components/shop/ShopItemsSettings.vue";
 import SearchBlock from "@/components/search/SearchBlock.vue";
@@ -23,7 +25,7 @@ const shopItemsStore = useShopItemsStore();
 const authorization = useAuthorization();
 
 /** Высота нижней панели в процентах экрана (стадии ExpandableFooter: 15, 50, 100). */
-const footerHeight = ref(15);
+const footerHeight = ref(blocksStore.selectedBlockId === undefined ? 15 : 50);
 // Выбрали блок — приподнимаем свёрнутую панель, иначе карточку не видно
 watch(
   () => blocksStore.selectedBlockId,
@@ -61,8 +63,12 @@ const closeCard = async () => {
         :block-id="blocksStore.selectedBlockId"
         @close="closeCard"
       ></BlockCard>
-      <CommentThreadPanel />
-      <BlockCommentsPanel :block-id="blocksStore.selectedBlockId" />
+      <CommentThreadPanel class="comments" />
+      <BlockCommentsPanel
+        v-if="blocksStore.selectedBlockId !== undefined"
+        class="comments"
+        :block-id="blocksStore.selectedBlockId"
+      />
       <SearchResults class="mobile-search-results"></SearchResults>
       <!-- тут поисковая строка и кнопки -->
       <div class="buttons">
@@ -82,6 +88,7 @@ const closeCard = async () => {
         <a href="https://www.donationalerts.com/r/apxutechtop" title="На развитие">
           <MenuButton icon-name="ruble" :icon-size="[24, 24]" active></MenuButton>
         </a>
+        <GalleryButton></GalleryButton>
         <MenuButton
           v-if="authorization.isEditor"
           icon-name="edit"
@@ -114,7 +121,11 @@ const closeCard = async () => {
       </div> -->
       <div v-if="authorization.logged" class="profile">
         <div class="user-description">
-          <img class="avatar" :src="authorization.userAvatarUrl" />
+          <UserAvatar
+            :name="authorization.username"
+            :url="authorization.userAvatarUrl"
+            :size="40"
+          ></UserAvatar>
           <span class="username">{{ authorization.username }}</span>
         </div>
 
@@ -135,6 +146,13 @@ const closeCard = async () => {
   flex-direction: column;
   flex: 1;
   height: 100dvh; // важно для корректной работы процентных высот
+}
+
+/* Здесь прокручивается вся нижняя панель, своя прокрутка и отступы не нужны */
+.comments {
+  flex: none;
+  max-height: none;
+  padding: 0;
 }
 
 .mobile-search-results {
@@ -162,6 +180,11 @@ const closeCard = async () => {
   display: flex;
   flex-direction: row;
   gap: 10px;
+
+  /* У редактора кнопок восемь: чтобы влезли в строку, сдвигаем их плотнее */
+  &:has(> :nth-child(8)) {
+    gap: 2px;
+  }
 }
 
 // Дополнительно можно скрыть overflow для footer, если внутри много контента
@@ -183,11 +206,6 @@ const closeCard = async () => {
   flex-direction: row;
   gap: 10px;
   align-items: center;
-}
-.avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 100%;
 }
 .username {
   font-family: Roboto;

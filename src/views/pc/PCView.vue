@@ -1,23 +1,36 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import MainCanvas from "@/components/canvas/MainCanvas.vue";
 import BlockCard from "@/components/card/BlockCard.vue";
 import BlockCommentsPanel from "@/components/comment/BlockCommentsPanel.vue";
 import CommentThreadPanel from "@/components/comment/CommentThreadPanel.vue";
 import MapSwitcher from "@/components/common/MapSwitcher.vue";
 import MenuButton from "@/components/common/MenuButton.vue";
+import UserAvatar from "@/components/common/UserAvatar.vue";
+import GalleryButton from "@/components/photo/GalleryButton.vue";
 import ShopItemsSettings from "@/components/shop/ShopItemsSettings.vue";
 import SearchBlock from "@/components/search/SearchBlock.vue";
 import SearchResults from "@/components/search/SearchResults.vue";
 import { repoManager } from "@/main";
 import { useAuthorization } from "@/stores/authorization";
 import { useBlocksStore } from "@/stores/blocks";
+import { useCommentsStore } from "@/stores/comments";
 import { useShopItemsStore } from "@/stores/shopItems";
 import { useTransitionsStore } from "@/stores/transitions";
 
 const authorization = useAuthorization();
 const blocksStore = useBlocksStore();
+const commentsStore = useCommentsStore();
 const transitionsStore = useTransitionsStore();
 const shopItemsStore = useShopItemsStore();
+
+/** Сколько высоты нужно комментариям, чтобы их было удобно читать: на пустые хватит поля ввода. */
+const commentsHeight = computed(() => {
+  const blockId = blocksStore.selectedBlockId;
+  const inBlock = blockId === undefined ? 0 : (commentsStore.blockComments[blockId]?.length ?? 0);
+  const onMap = commentsStore.openThreadRootIds.length;
+  return `${Math.min(220, 60 + (inBlock + onMap) * 50)}px`;
+});
 
 const toggleGlobalEditing = async () => {
   blocksStore.isEditing = !blocksStore.isEditing;
@@ -61,6 +74,7 @@ const closeCard = async () => {
           <a href="https://www.donationalerts.com/r/apxutechtop" title="На развитие">
             <MenuButton icon-name="ruble" :icon-size="[24, 24]" active></MenuButton>
           </a>
+          <GalleryButton></GalleryButton>
           <MenuButton
             v-if="authorization.isEditor"
             icon-name="edit"
@@ -83,7 +97,11 @@ const closeCard = async () => {
         <MapSwitcher></MapSwitcher>
         <div v-if="authorization.logged" class="profile">
           <div class="user-description">
-            <img class="avatar" :src="authorization.userAvatarUrl" />
+            <UserAvatar
+              :name="authorization.username"
+              :url="authorization.userAvatarUrl"
+              :size="40"
+            ></UserAvatar>
             <span class="username">{{ authorization.username }}</span>
           </div>
 
@@ -105,8 +123,19 @@ const closeCard = async () => {
           @close="closeCard"
         ></BlockCard>
       </div>
-      <CommentThreadPanel />
-      <BlockCommentsPanel :block-id="blocksStore.selectedBlockId" />
+      <div
+        v-if="
+          blocksStore.selectedBlockId !== undefined || commentsStore.openThreadRootIds.length > 0
+        "
+        class="comments-slot"
+        :style="{ '--needed-height': commentsHeight }"
+      >
+        <CommentThreadPanel />
+        <BlockCommentsPanel
+          v-if="blocksStore.selectedBlockId !== undefined"
+          :block-id="blocksStore.selectedBlockId"
+        />
+      </div>
       <SearchResults class="pc-search-results"></SearchResults>
     </div>
   </div>
@@ -135,6 +164,13 @@ const closeCard = async () => {
   gap: 10px;
   z-index: 5;
   flex: 0;
+  /* Между панелями и под ними карта остаётся доступной */
+  pointer-events: none;
+
+  > :not(.comments-slot),
+  > .comments-slot > * {
+    pointer-events: auto;
+  }
 }
 
 .menu-content {
@@ -163,11 +199,14 @@ const closeCard = async () => {
   }
 }
 
-/* Рядом с карточкой ширина не зависит от длины комментария, под ней — во всю колонку */
-.left-menu > .block-comments-panel,
-.left-menu > .thread-panel {
-  min-width: 280px;
-  max-width: 360px;
+/* Место под комментарии: всё, что осталось под карточкой. Если осталось мало — колонка рядом */
+.comments-slot {
+  display: flex;
+  flex: 1 1 var(--needed-height);
+  flex-direction: column;
+  gap: 10px;
+  width: 360px;
+  min-height: 0;
 }
 
 .pc-search-results {
@@ -181,6 +220,11 @@ const closeCard = async () => {
   display: flex;
   flex-direction: row;
   gap: 10px;
+
+  /* У редактора кнопок восемь: чтобы влезли в строку, сдвигаем их плотнее */
+  &:has(> :nth-child(8)) {
+    gap: 2px;
+  }
 }
 
 .profile {
@@ -197,11 +241,6 @@ const closeCard = async () => {
   flex-direction: row;
   gap: 10px;
   align-items: center;
-}
-.avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 100%;
 }
 .username {
   font-family: Roboto;

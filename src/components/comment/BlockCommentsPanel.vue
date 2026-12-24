@@ -4,110 +4,47 @@ import { useAuthorization } from "@/stores/authorization";
 import { useCommentsStore } from "@/stores/comments";
 import type { BlockUid } from "@/types/block";
 import { getTemporaryExpiry } from "@/utils/comments";
-import CommentInput from "./CommentInput.vue";
-import CommentThread from "./CommentThread.vue";
+import CommentsPanel from "./CommentsPanel.vue";
 
-const props = defineProps<{ blockId: BlockUid | null | undefined }>();
+const props = defineProps<{ blockId: BlockUid }>();
 
 const authorization = useAuthorization();
 const commentsStore = useCommentsStore();
 
-const loading = ref(false);
-const tree = computed(() =>
-  props.blockId == null ? [] : commentsStore.blockCommentsTree(props.blockId),
-);
+const count = computed(() => commentsStore.blockComments[props.blockId]?.length ?? 0);
 
+const isLoaded = ref(false);
 watch(
   () => props.blockId,
   async (blockId) => {
-    if (blockId == null) return;
-    loading.value = true;
-    try {
-      await commentsStore.loadBlockComments(blockId);
-    } finally {
-      loading.value = false;
-    }
+    isLoaded.value = commentsStore.blockComments[blockId] !== undefined;
+    await commentsStore.loadBlockComments(blockId);
+    if (props.blockId === blockId) isLoaded.value = true;
   },
   { immediate: true },
 );
 
-const submitBlockComment = async (text: string, isTemporary: boolean) => {
-  if (props.blockId == null) return;
-  try {
-    await commentsStore.addComment({
-      text,
-      block_id: props.blockId,
-      parent_id: null,
-      expires_at: isTemporary ? getTemporaryExpiry() : null,
-    });
-  } catch (err) {
-    console.error("Не удалось создать комментарий:", err);
-  }
+/** Гостю пустая панель ничего не даёт: написать он не может. */
+const isShown = computed(() => count.value > 0 || (isLoaded.value && authorization.logged));
+
+const send = async (text: string, isTemporary: boolean) => {
+  await commentsStore.addComment({
+    text,
+    block_id: props.blockId,
+    parent_id: null,
+    expires_at: isTemporary ? getTemporaryExpiry() : null,
+  });
 };
 </script>
 
 <template>
-  <div v-if="blockId" class="block-comments-panel">
-    <div class="panel-header">
-      <span class="panel-title">Комментарии блока</span>
-    </div>
-    <div v-if="authorization.logged" class="panel-input">
-      <CommentInput placeholder="Комментарий к блоку..." @submit="submitBlockComment" />
-    </div>
-    <div class="panel-content">
-      <div v-if="loading" class="comments-loading">Загрузка...</div>
-      <CommentThread v-else-if="tree.length" :roots="tree" />
-      <div v-else class="comments-empty">Пока нет комментариев</div>
-    </div>
-  </div>
+  <CommentsPanel
+    v-if="isShown"
+    :key="blockId"
+    title="Комментарии"
+    :count="count"
+    :roots="commentsStore.blockCommentsTree(blockId)"
+    placeholder="Комментарий к блоку"
+    :send="send"
+  ></CommentsPanel>
 </template>
-
-<style lang="scss" scoped>
-.block-comments-panel {
-  display: flex;
-  flex-direction: column;
-  flex: 0 0 auto;
-  max-height: 45dvh;
-  border-radius: 10px;
-  background-color: var(--bg-panel-background);
-  overflow: hidden;
-  font-family: Roboto;
-}
-
-.panel-header {
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 12px;
-
-  .panel-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--str-button-font-active);
-  }
-}
-
-.panel-input {
-  flex: none;
-  padding: 10px 12px;
-}
-
-.panel-content {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  overflow-y: auto;
-  scrollbar-width: none;
-
-  .comments-loading,
-  .comments-empty {
-    font-size: 12px;
-    color: var(--str-button-font);
-    opacity: 0.6;
-  }
-}
-</style>

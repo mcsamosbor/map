@@ -7,12 +7,15 @@ import { useCanvasContextStore } from "@/stores/canvasContext";
 import { useCommentsStore } from "@/stores/comments";
 import { getTemporaryExpiry } from "@/utils/comments";
 import CommentInput from "../comment/CommentInput.vue";
+import MuteNotice from "../photo/MuteNotice.vue";
+import { usePhotosStore } from "@/stores/photos";
 
 const canvasContext = useCanvasContextStore();
 
 const blocksStore = useBlocksStore();
 const authorization = useAuthorization();
 const commentsStore = useCommentsStore();
+const photosStore = usePhotosStore();
 
 const commentMode = ref(false);
 
@@ -31,24 +34,19 @@ const handleCreateBlock = () => {
   console.log(newBlock);
 };
 
-const submitMapComment = async (text: string, isTemporary: boolean) => {
+const sendMapComment = async (text: string, isTemporary: boolean) => {
   const pos = canvasContext.worldPos;
   if (!pos) return;
-  try {
-    await commentsStore.addComment({
-      text,
-      block_id: null,
-      map_x: pos.x / CELL_SIZE,
-      map_y: pos.y / CELL_SIZE,
-      layer: blocksStore.layer,
-      parent_id: null,
-      expires_at: isTemporary ? getTemporaryExpiry() : null,
-    });
-    commentMode.value = false;
-    canvasContext.hideAll();
-  } catch (err) {
-    console.error("Не удалось создать комментарий:", err);
-  }
+  await commentsStore.addComment({
+    text,
+    block_id: null,
+    map_x: pos.x / CELL_SIZE,
+    map_y: pos.y / CELL_SIZE,
+    layer: blocksStore.layer,
+    parent_id: null,
+    expires_at: isTemporary ? getTemporaryExpiry() : null,
+  });
+  canvasContext.hideAll();
 };
 </script>
 <template>
@@ -63,10 +61,13 @@ const submitMapComment = async (text: string, isTemporary: boolean) => {
     <button @click="handleCreateBlock">Создать блок</button>
     <button @click="commentMode = !commentMode">Комментарий</button>
     <div v-if="commentMode" class="menu-comment">
+      <MuteNotice v-if="photosStore.isMuted"></MuteNotice>
       <CommentInput
-        placeholder="Комментарий в этой точке карты..."
-        @submit="submitMapComment"
-        @cancel="commentMode = false"
+        v-else
+        placeholder="Комментарий на карте"
+        :send="sendMapComment"
+        closable
+        @close="commentMode = false"
       />
     </div>
   </div>

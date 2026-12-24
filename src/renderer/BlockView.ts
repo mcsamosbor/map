@@ -2,9 +2,11 @@ import { BoxShadowFilter } from "pixi-box-shadow";
 import {
   Container,
   Graphics,
+  Rectangle,
   Text,
   TextStyle,
   type ColorSource,
+  type FederatedPointerEvent,
   type GraphicsContext,
 } from "pixi.js";
 import {
@@ -15,6 +17,7 @@ import {
   PADDING,
   PART_SIZE,
   PASSAGE_WIDTH,
+  RIGHT_END,
   blockTypeColors,
   colors,
   effectsPartPositions,
@@ -40,6 +43,7 @@ import {
   IsSafePlace,
   PassagePositions,
   getFloorDisplayBySlot,
+  getHallStairsTop,
   validatePassage,
   type BlockData,
   type BlockDirection,
@@ -51,8 +55,8 @@ import {
   type PlaceType,
 } from "@/types/block";
 import {
+  getEditZoneContext,
   getFloorStaticContext,
-  getRectContext,
   getRoundRectFillContext,
   getRoundRectStrokeContext,
 } from "./contextCache";
@@ -271,28 +275,15 @@ type HallStairs = {
   exitY: number;
 };
 
-/** Направление от левого торца блока к правому. */
-const RIGHT_END: Record<BlockDirection, readonly [number, number]> = {
-  up: [1, 0],
-  right: [0, 1],
-  down: [-1, 0],
-  left: [0, -1],
-};
-
 const getHallStairs = (block: BlockData, floor: number): HallStairs | undefined => {
-  const here = getStairsTop(block, floor);
-  const top = here ?? getStairsTop(block, floor - 1);
+  const here = getHallStairsTop(block, floor);
+  const top = here ?? getHallStairsTop(block, floor - 1);
   if (top === undefined) return undefined;
   const up = here !== undefined;
   // Верх лестницы у торца `top`: на этаж выше сходят к нему, а снизу подходят с другой стороны
   const sign = (top === "right") === up ? -1 : 1;
   const [x, y] = RIGHT_END[block.direction];
   return { up, exitX: x * sign, exitY: y * sign };
-};
-
-const getStairsTop = (block: BlockData, floor: number): "left" | "right" | undefined => {
-  const type = block.floors_data?.[floor]?.fence_type;
-  return type === "stairs_left" ? "left" : type === "stairs_right" ? "right" : undefined;
 };
 
 /** Решётка/забор в центре блока. У лестницы посреди коридора — стенка за её дальним краем. */
@@ -433,7 +424,8 @@ const getFlightStatus = (block: BlockData, floor: number, flightPos: FlightPosit
 export interface BlockViewCallbacks {
   onSelect: (blockId: number) => void;
   onChangePassageType: (blockId: number, floor: number, pos: PassagePosition) => void;
-  onChangeFenceType: (blockId: number, floor: number) => void;
+  /** Нажали на середину коридора; x, y — место нажатия на экране. */
+  onOpenFenceMenu: (blockId: number, floor: number, x: number, y: number) => void;
   onChangeFlightStatus: (blockId: number, floor: number, flightPos: FlightPosition) => void;
 }
 
@@ -505,6 +497,29 @@ const buildFloorStatic = (context: GraphicsContext, p: FloorStaticParams) => {
   drawFenceShapes(context, p.direction, p.fenceType, p.hallStairs);
 };
 
+type EditZoneKey = PassagePosition | FlightPosition | "fence";
+
+type EditZoneData = {
+  key: EditZoneKey;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Можно ли сейчас пройти. */
+  open: boolean;
+  onTap: (event: FederatedPointerEvent) => void;
+};
+
+type EditZone = { data: EditZoneData; hovered: boolean; graphics: Graphics };
+
+const drawEditZone = ({ data, hovered, graphics }: EditZone) => {
+  const { x, y, w, h, open } = data;
+  graphics.context = getEditZoneContext(w, h, open, hovered);
+  graphics.position.set(x, y);
+  // Между штрихами и по краю нажимать тоже можно
+  graphics.hitArea = new Rectangle(0, 0, w, h);
+};
+
 export class BlockView {
   readonly root: Container;
   readonly blockId: number;
@@ -562,7 +577,7 @@ export class BlockView {
   private bgSizeKey = "";
 
   private editing = false;
-  private hitAreas: Graphics[] = [];
+  private readonly editZones = new Map<EditZoneKey, EditZone>();
   private lastShadowColor: ColorSource | null = null;
   private readonly callbacks: BlockViewCallbacks;
 
@@ -838,9 +853,9 @@ export class BlockView {
     this.floodText.visible = flood;
     if (flood) setText(this.floodText, String(block.flood_floor));
 
-    // Динамический слой и hit-зоны редактирования
+    // Динамический слой и зоны правки
     this.rebuildFloorDynamic();
-    if (this.editing) this.createHitAreas();
+    if (this.editing) this.syncEditZones();
   }
 
   private getPassageTypes(): FloorPassages {
@@ -990,79 +1005,110 @@ export class BlockView {
     if (this.editing === editing) return;
     this.editing = editing;
     if (editing) {
-      this.createHitAreas();
+      this.syncEditZones();
     } else {
-      this.destroyHitAreas();
+      this.destroyEditZones();
     }
   }
 
-  private createHitAreas() {
-    this.destroyHitAreas();
-    const block = this.block;
-    const floor = this.floor;
-    const direction = block.direction;
-    const blockId = block.id;
+  /** Места, которые можно нажать при правке на текущем этаже. */
+  private getEditZones(): EditZoneData[] {
+    const { block, floor, blockId } = this;
+    const { direction } = block;
     const passages = this.getPassageTypes();
 
-    const addHit = (width: number, height: number, x: number, y: number, onTap: () => void) => {
-      const hit = new Graphics(getRectContext(width, height, "#FFFFFF"));
-      hit.position.set(x, y);
-      hit.alpha = 0;
-      hit.eventMode = "static";
-      hit.cursor = "pointer";
-      hit.on("pointertap", onTap);
-      this.floorContainer.addChild(hit);
-      this.hitAreas.push(hit);
-    };
+    const zones: EditZoneData[] = PassagePositions.map((pos) => ({
+      key: pos,
+      ...getPassageRect(direction, pos, passages[pos]),
+      open: passages[pos] !== "noway",
+      onTap: () => this.callbacks.onChangePassageType(blockId, this.floor, pos),
+    }));
 
-    // Проходы (угловые и боковые)
-    for (const pos of PassagePositions) {
-      const rect = getPassageRect(direction, pos, passages[pos]);
-      addHit(rect.w, rect.h, rect.x, rect.y, () =>
-        this.callbacks.onChangePassageType(blockId, floor, pos),
-      );
+    // Перегородка посреди коридора
+    const [floorW, floorH] = getFloorSizes(direction);
+    const fenceType = block.floors_data?.[floor]?.fence_type ?? "missing";
+    zones.push({
+      key: "fence",
+      x: (floorW - PASSAGE_WIDTH) / 2,
+      y: (floorH - PASSAGE_WIDTH) / 2,
+      w: PASSAGE_WIDTH,
+      h: PASSAGE_WIDTH,
+      // Лестница и яма от неё занимают коридор во всю ширину
+      open: !getHallStairs(block, floor) && (fenceType === "missing" || fenceType === "hole"),
+      onTap: ({ screenX, screenY }) =>
+        this.callbacks.onOpenFenceMenu(blockId, this.floor, screenX, screenY),
+    });
+
+    // Пролёты — только те, что есть у блока: у остальных менять нечего
+    if (block.is_pipe) return zones;
+    const addFlight = (pos: FlightPosition, x: number, y: number, w: number, h: number) =>
+      zones.push({
+        key: pos,
+        x,
+        y,
+        w,
+        h,
+        open: getFlightStatus(block, floor, pos) !== "blocked",
+        onTap: () => this.callbacks.onChangeFlightStatus(blockId, this.floor, pos),
+      });
+    if (block.is_middle_flight) {
+      if (block.middle_flight) {
+        const rect = middleFlightRect(direction, getPassageCells([3, 0])[direction], false);
+        addFlight("middle_flight", rect.x, rect.y, rect.w, rect.h);
+      }
+      return zones;
     }
-
-    // Забор в центре
-    const centerX = isVertical(direction) ? BLOCK_HEIGHT / 2 : BLOCK_WIDTH / 2;
-    const centerY = isVertical(direction) ? BLOCK_WIDTH / 2 : BLOCK_HEIGHT / 2;
-    addHit(
-      PASSAGE_WIDTH,
-      PASSAGE_WIDTH,
-      centerX - PASSAGE_WIDTH / 2,
-      centerY - PASSAGE_WIDTH / 2,
-      () => this.callbacks.onChangeFenceType(blockId, floor),
-    );
-
-    // Левый и правый пролёты
-    const [leftX, leftY] = getPartPosition(...leftFlightPositions[direction]);
-    addHit(PART_SIZE, PART_SIZE, leftX, leftY, () =>
-      this.callbacks.onChangeFlightStatus(blockId, floor, "left_flight"),
-    );
-    const [rightX, rightY] = getPartPosition(...rightFlightPositions[direction]);
-    addHit(PART_SIZE, PART_SIZE, rightX, rightY, () =>
-      this.callbacks.onChangeFlightStatus(blockId, floor, "right_flight"),
-    );
-
-    // Средние пролёты (оба кликабельны, статус меняет только существующий)
-    const middle1HasGap = !(
-      block.is_middle_flight &&
-      !block.is_pipe &&
-      block.middle_flight !== undefined
-    );
-    const middle1 = middleFlightRect(direction, getPassageCells([3, 0])[direction], middle1HasGap);
-    addHit(middle1.w, middle1.h, middle1.x, middle1.y, () =>
-      this.callbacks.onChangeFlightStatus(blockId, floor, "middle_flight"),
-    );
-    const middle2 = middleFlightRect(direction, getPassageCells([3, 2])[direction], true);
-    addHit(middle2.w, middle2.h, middle2.x, middle2.y, () =>
-      this.callbacks.onChangeFlightStatus(blockId, floor, "middle_flight"),
-    );
+    if (block.left_flight) {
+      const [x, y] = getPartPosition(...leftFlightPositions[direction]);
+      addFlight("left_flight", x, y, PART_SIZE, PART_SIZE);
+    }
+    if (block.right_flight) {
+      const [x, y] = getPartPosition(...rightFlightPositions[direction]);
+      addFlight("right_flight", x, y, PART_SIZE, PART_SIZE);
+    }
+    return zones;
   }
 
-  private destroyHitAreas() {
-    for (const hit of this.hitAreas) hit.destroy();
-    this.hitAreas = [];
+  /** Нарисовать зоны правки. Узлы переиспользуются, чтобы наведение не сбрасывалось после нажатия. */
+  private syncEditZones() {
+    const zones = this.getEditZones();
+    for (const [key, zone] of this.editZones) {
+      if (zones.some((data) => data.key === key)) continue;
+      zone.graphics.destroy();
+      this.editZones.delete(key);
+    }
+    for (const data of zones) {
+      let zone = this.editZones.get(data.key);
+      if (zone) {
+        zone.data = data;
+      } else {
+        zone = this.createEditZone(data);
+        this.editZones.set(data.key, zone);
+      }
+      drawEditZone(zone);
+    }
+  }
+
+  private createEditZone(data: EditZoneData): EditZone {
+    const zone: EditZone = { data, hovered: false, graphics: new Graphics() };
+    const { graphics } = zone;
+    graphics.eventMode = "static";
+    graphics.cursor = "pointer";
+    graphics.on("pointertap", (event) => zone.data.onTap(event));
+    const setHovered = (hovered: boolean) => {
+      zone.hovered = hovered;
+      drawEditZone(zone);
+    };
+    // На телефоне палец «наводится» при нажатии и не уходит — подсветка бы залипла
+    graphics.on("pointerover", (event) => setHovered(event.pointerType === "mouse"));
+    graphics.on("pointerout", () => setHovered(false));
+    this.floorContainer.addChild(graphics);
+    return zone;
+  }
+
+  private destroyEditZones() {
+    for (const { graphics } of this.editZones.values()) graphics.destroy();
+    this.editZones.clear();
   }
 
   setSelected(selected: boolean) {
@@ -1075,7 +1121,7 @@ export class BlockView {
   }
 
   destroy() {
-    this.destroyHitAreas();
+    this.destroyEditZones();
     this.root.destroy({ children: true });
   }
 }

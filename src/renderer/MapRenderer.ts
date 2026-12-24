@@ -33,6 +33,11 @@ import { BlockView, type BlockViewCallbacks } from "./BlockView";
 
 export const viewportSize = 30000;
 
+/** Сколько пикселей слева занимают панели вида для ПК (`PCView.vue`) и справа — шкала слоёв. */
+const CARD_WIDTH = 380;
+const CARD_AND_COMMENTS_WIDTH = 750;
+const SLIDER_WIDTH = 45;
+
 const gridSize = PART_SIZE + 2 * GAP + PASSAGE_WIDTH;
 
 /** Акцентный цвет маркера комментария (как --str-button-font-active / --bg-icon-button-active). */
@@ -150,7 +155,8 @@ export class MapRenderer {
     onSelect: (blockId) => this.handleBlockSelect(blockId),
     onChangePassageType: (blockId, floor, pos) =>
       this.blocksStore.changePassageType(blockId, floor, pos),
-    onChangeFenceType: (blockId, floor) => this.blocksStore.changeFenceType(blockId, floor),
+    onOpenFenceMenu: (blockId, floor, x, y) =>
+      this.canvasContext.showFenceMenu({ blockId, floor, x, y }),
     onChangeFlightStatus: (blockId, floor, flightPos) =>
       this.blocksStore.changeFlightStatus(blockId, floor, flightPos),
   };
@@ -237,6 +243,18 @@ export class MapRenderer {
 
   moveTo(x: number, y: number) {
     this.viewport.moveCenter(x + viewportSize / 2, y + viewportSize / 2);
+  }
+
+  /** Поставить в центр прямоугольник карты шириной width, по возможности не под панелями. */
+  moveToVisible(x: number, y: number, width: number) {
+    const { screenWidth, scale } = this.viewport;
+    // Закрыты карточка с комментариями, только карточка или (на телефоне) ничего
+    const covered = [CARD_AND_COMMENTS_WIDTH, CARD_WIDTH].find(
+      (panels) => screenWidth - panels - SLIDER_WIDTH >= width * scale.x,
+    );
+    const isPhone = window.matchMedia("(max-width: 767px)").matches;
+    const shift = isPhone || covered === undefined ? 0 : (covered - SLIDER_WIDTH) / 2;
+    this.moveTo(x - shift / scale.x, y);
   }
 
   setLayer(layer: number) {
@@ -364,7 +382,10 @@ export class MapRenderer {
         this.worldContainer.addChild(view.root);
       }
       view.root.visible = visible;
-      if (visible) view.sync(block, layer);
+      if (!visible) continue;
+      view.sync(block, layer);
+      // Блок мог появиться на экране уже после включения или выключения правки
+      view.setEditing(this.blocksStore.isEditing);
     }
 
     // Скрываем выделение, если выбранный блок не виден на текущем слое

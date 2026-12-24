@@ -51,6 +51,12 @@ export const clusterMapComments = (comments: CommentData[]): MapCommentCloud[] =
 export const getTemporaryExpiry = (hours = TEMPORARY_COMMENT_HOURS): string =>
   new Date(Date.now() + hours * 3_600_000).toISOString();
 
+/** Сколько осталось временному комментарию: «исчезнет через 5 ч.». */
+export const formatTimeLeft = (iso: string): string => {
+  const minutes = Math.max(1, Math.ceil((new Date(iso).getTime() - Date.now()) / 60_000));
+  return `исчезнет через ${minutes < 60 ? `${minutes} мин.` : `${Math.round(minutes / 60)} ч.`}`;
+};
+
 /** Человекочитаемая относительная дата комментария. */
 export const formatCommentDate = (iso: string): string => {
   const date = new Date(iso);

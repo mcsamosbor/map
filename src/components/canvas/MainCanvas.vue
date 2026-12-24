@@ -3,6 +3,7 @@ import { useBlocksStore } from "@/stores/blocks";
 import Slider from "./slider/Slider.vue";
 import PixiMap from "./PixiMap.vue";
 import ContextMenu from "./ContextMenu.vue";
+import FenceMenu from "./FenceMenu.vue";
 
 const store = useBlocksStore();
 
@@ -30,6 +31,7 @@ const store = useBlocksStore();
       ></Slider>
     </div>
     <ContextMenu></ContextMenu>
+    <FenceMenu></FenceMenu>
   </div>
 </template>
 <style lang="scss" scoped>

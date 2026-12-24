@@ -6,11 +6,12 @@ import {
   type BlockUid,
   type FlightPosition,
   PassageTypes,
-  FenceTypes,
   FlightStatuses,
+  getHallStairsTop,
   getLayerRange,
   shiftBlockFloors,
   validatePassage,
+  type FenceType,
 } from "@/types/block";
 import { useTransitionsStore } from "./transitions";
 import type { BlockRepository } from "@/repository/block/repo";
@@ -182,17 +183,23 @@ export const useBlocksStore = defineStore("blocks", {
       passagesData[position] = "normal";
       this.editedBlocks.add(blockId);
     },
-    changeFenceType(blockId: BlockUid, floorIndex: number) {
+    /**
+     * Поставить что-то посреди коридора. Яма от лестницы этажом ниже не хранится на этом этаже,
+     * поэтому вместе с ней перегородки не бывает: выбрали перегородку — лестница снизу убирается.
+     */
+    setFenceType(blockId: BlockUid, floorIndex: number, type: FenceType) {
       if (!this.isEditing) return;
-      const block_data = this.blocks.find((block) => block.id === blockId);
-      if (!block_data) return;
-      const floor = floorIndex;
-      block_data.floors_data ??= {};
-      const currentType = block_data.floors_data[floor]?.fence_type ?? "missing";
-
-      block_data.floors_data[floor] ??= {};
-      const newType = nextValue(FenceTypes, currentType);
-      block_data.floors_data[floor].fence_type = newType;
+      const block = this.getBlock(blockId);
+      if (!block) return;
+      block.floors_data ??= {};
+      const floors = block.floors_data;
+      floors[floorIndex] ??= {};
+      floors[floorIndex].fence_type = type;
+      const isStairs = type === "stairs_left" || type === "stairs_right";
+      const below = floors[floorIndex - 1];
+      if (!isStairs && below && getHallStairsTop(block, floorIndex - 1)) {
+        below.fence_type = "missing";
+      }
       this.editedBlocks.add(blockId);
     },
     changeFlightStatus(blockId: BlockUid, floorIndex: number, flightPos: FlightPosition) {

@@ -107,6 +107,12 @@ export type PassagesData = { [position in PassagePosition]?: PassageType } | und
 export const FenceTypes = ["missing", "hole", "solid", "stairs_left", "stairs_right"] as const;
 export type FenceType = (typeof FenceTypes)[number];
 
+/** Торец, у которого верх лестницы посреди коридора; undefined — лестницы на этом слоте нет. */
+export const getHallStairsTop = (block: BlockData, slot: number): "left" | "right" | undefined => {
+  const type = block.floors_data?.[slot]?.fence_type;
+  return type === "stairs_left" ? "left" : type === "stairs_right" ? "right" : undefined;
+};
+
 export type BlockRawData = {
   // id: BlockUid,
   name: string;

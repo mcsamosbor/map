@@ -15,7 +15,6 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import {
   BACKUPS_DIR,
-  COMMENT_TABLES,
   MAP_TABLES,
   RESTORE_KINDS,
   ROOT_DIR,
@@ -245,7 +244,9 @@ async function main() {
     if (!sqlText.trim()) throw new Error(`Файл ${job.name} пустой`);
     sqlParts.push(sqlText);
     for (const table of tablesInSql(sqlText)) truncateTables.add(table);
-    for (const table of job.kind === "map" ? MAP_TABLES : COMMENT_TABLES) {
+    // Таблицы скринов и модерации очищаем, только если они есть в дампе (их уже добавил tablesInSql):
+    // бэкап, сделанный до их появления, иначе стёр бы их безвозвратно.
+    for (const table of job.kind === "map" ? MAP_TABLES : ["comments"]) {
       truncateTables.add(table);
     }
     if (job.kind === "map") {
@@ -263,10 +264,10 @@ async function main() {
   console.log(`  TRUNCATE: ${[...truncateTables].sort().join(", ")}`);
   if (hasMap) {
     console.log("\n  ВНИМАНИЕ: будут удалены текущие блоки, переходы, предметы магазинов и роли.");
-    console.log("  Комментарии тоже будут удалены (внешний ключ на блоки).");
+    console.log("  Комментарии и скрины блоков тоже будут удалены (внешний ключ на блоки).");
   }
   if (hasComments) {
-    console.log("\n  ВНИМАНИЕ: будут удалены текущие комментарии.");
+    console.log("\n  ВНИМАНИЕ: будут заменены текущие комментарии, скрины и муты из этого бэкапа.");
   }
 
   if (dryRun) {

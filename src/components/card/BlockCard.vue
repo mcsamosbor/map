@@ -27,6 +27,7 @@ import { useAuthorization } from "@/stores/authorization.ts";
 import PlaceInput from "./PlaceInput.vue";
 import PlacesInput from "./PlacesInput.vue";
 import PlaceFloors from "./PlaceFloors.vue";
+import BlockPhotos from "../photo/BlockPhotos.vue";
 import { BlockTypeNames, PlaceNames } from "@/const/places";
 import { useBlocksStore } from "@/stores/blocks";
 import { useMapStore } from "@/stores/map";
@@ -543,6 +544,7 @@ const floodFloor = computed<number | null | string>({
           :block="blockData"
         ></PlaceFloors>
       </div>
+      <BlockPhotos :block-id="blockId"></BlockPhotos>
     </template>
     <template v-else>
       <span class="line"></span>

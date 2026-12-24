@@ -9,29 +9,15 @@ import type { ColorSource } from "pixi.js";
  * контекстом шарят одну геометрию в GPU — различаются только трансформации.
  */
 
-const rectContexts = new Map<string, GraphicsContext>();
 const roundRectFillContexts = new Map<string, GraphicsContext>();
 const roundRectStrokeContexts = new Map<string, GraphicsContext>();
 const floorStaticContexts = new Map<string, GraphicsContext>();
 
+const editZoneContexts = new Map<string, GraphicsContext>();
+
 const colorToKey = (color: ColorSource) => {
   if (typeof color === "number") return color.toString(16);
   return String(color);
-};
-
-/** Прямоугольник (0,0,w,h), залитый цветом. */
-export const getRectContext = (
-  width: number,
-  height: number,
-  color: ColorSource,
-): GraphicsContext => {
-  const key = `${width}x${height}:${colorToKey(color)}`;
-  let context = rectContexts.get(key);
-  if (!context) {
-    context = new GraphicsContext().rect(0, 0, width, height).fill(color);
-    rectContexts.set(key, context);
-  }
-  return context;
 };
 
 /** Скруглённый прямоугольник (0,0,w,h) с радиусом, залитый цветом. */
@@ -88,10 +74,67 @@ export const getFloorStaticContext = (
   return context;
 };
 
+/** Голубой, как всё, что можно менять, в карточке блока. */
+const EDIT_ZONE_COLOR = "#60a7d6";
+const EDIT_ZONE_CASING = "#121212";
+/** Отступ рамки от края зоны, чтобы она не сливалась с белыми стенами. */
+const EDIT_ZONE_INSET = 5;
+const EDIT_ZONE_DASH = 9;
+
+/** Рамка из штрихов: на каждой стороне они начинаются и кончаются в углах. */
+const traceDashedRect = (context: GraphicsContext, x: number, y: number, w: number, h: number) => {
+  const side = (length: number, point: (offset: number) => [number, number]) => {
+    const count = Math.max(1, Math.round((length / EDIT_ZONE_DASH - 1) / 2));
+    const step = length / (count * 2 + 1);
+    for (let i = 0; i <= count; i++) {
+      context.moveTo(...point(i * 2 * step)).lineTo(...point((i * 2 + 1) * step));
+    }
+  };
+  side(w, (offset) => [x + offset, y]);
+  side(w, (offset) => [x + offset, y + h]);
+  side(h, (offset) => [x, y + offset]);
+  side(h, (offset) => [x + w, y + offset]);
+};
+
+/**
+ * Подсветка места, которое можно нажать при правке карты.
+ * Сплошная рамка — пройти можно, штриховая — закрыто; тёмная обводка видна на блоке любого цвета.
+ */
+export const getEditZoneContext = (
+  width: number,
+  height: number,
+  open: boolean,
+  hovered: boolean,
+): GraphicsContext => {
+  const key = `${width}x${height}:${open}:${hovered}`;
+  let context = editZoneContexts.get(key);
+  if (!context) {
+    const w = width - EDIT_ZONE_INSET * 2;
+    const h = height - EDIT_ZONE_INSET * 2;
+    context = new GraphicsContext();
+    // Без заливки цвета блока остаются своими; она появляется только под курсором
+    if (hovered) {
+      context
+        .rect(EDIT_ZONE_INSET, EDIT_ZONE_INSET, w, h)
+        .fill({ color: EDIT_ZONE_COLOR, alpha: 0.5 });
+    }
+    for (const [strokeWidth, color] of [
+      [7, EDIT_ZONE_CASING],
+      [3, EDIT_ZONE_COLOR],
+    ] as const) {
+      if (open) context.rect(EDIT_ZONE_INSET, EDIT_ZONE_INSET, w, h);
+      else traceDashedRect(context, EDIT_ZONE_INSET, EDIT_ZONE_INSET, w, h);
+      context.stroke({ width: strokeWidth, color });
+    }
+    editZoneContexts.set(key, context);
+  }
+  return context;
+};
+
 /** Очистить весь кеш (полезно при уничтожении рендерера). */
 export const clearContextCache = () => {
-  rectContexts.clear();
   roundRectFillContexts.clear();
   roundRectStrokeContexts.clear();
   floorStaticContexts.clear();
+  editZoneContexts.clear();
 };

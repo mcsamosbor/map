@@ -5,7 +5,6 @@ import { useBlocksStore } from "@/stores/blocks";
 import { useCommentsStore } from "@/stores/comments";
 import { useTransitionsStore } from "@/stores/transitions";
 import { useCanvasContextStore } from "@/stores/canvasContext";
-import { getMaxFloorSlot, isBlockVisible } from "@/types/block";
 import { clearBlockLinkInUrl, getBlockLinkFromUrl } from "@/utils/blockLink";
 
 const canvasHolder = useTemplateRef("canvasHolder");
@@ -30,14 +29,7 @@ watch(
     blockLink = undefined;
     clearBlockLinkInUrl();
     const block = blocksStore.getBlock(blockId);
-    if (!block) return;
-    if (layer !== undefined && isBlockVisible(block, layer)) {
-      blocksStore.layer = layer;
-    } else if (!isBlockVisible(block, blocksStore.layer)) {
-      blocksStore.layer = block.layer + getMaxFloorSlot(block);
-    }
-    blocksStore.selectedBlockId = block.id;
-    canvasStore.focusBlock(block);
+    if (block) canvasStore.openBlock(block, layer);
   },
   { flush: "post" },
 );

@@ -129,6 +129,14 @@ export const transitionPositions: {
   right: getTransitionCells([4, 1]),
 };
 
+/** Направление от левого торца блока к правому на экране. */
+export const RIGHT_END: Record<BlockDirection, readonly [number, number]> = {
+  up: [1, 0],
+  right: [0, 1],
+  down: [-1, 0],
+  left: [0, -1],
+};
+
 export const getPartPosition = (cellX: number, cellY: number): [number, number] => {
   const containerPadding = GAP;
   const gridSize = PART_SIZE + PASSAGE_WIDTH + 2 * GAP;

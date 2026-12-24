@@ -33,8 +33,18 @@ export const MAP_TABLES = [
   "map_edits",
   "shops",
 ];
-/** Таблицы отдельного бэкапа комментариев `comments_<время>.sql`. */
-export const COMMENT_TABLES = ["comments"];
+/**
+ * Таблицы отдельного бэкапа `comments_<время>.sql`: всё, что написали и загрузили игроки, и решения модераторов.
+ * Сами файлы скринов лежат в Supabase Storage и в бэкап не входят.
+ */
+export const COMMENT_TABLES = [
+  "comments",
+  "block_photos",
+  "photo_reports",
+  "photo_trash",
+  "user_moderation",
+  "moderation_log",
+];
 /** Допустимые значения --kind при восстановлении. */
 export const RESTORE_KINDS = ["map", "comments", "all"];
 
