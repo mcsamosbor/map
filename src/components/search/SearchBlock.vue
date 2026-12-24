@@ -1,14 +1,24 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import Icon from "@/components/common/Icon.vue";
+import SegmentedSwitch from "@/components/common/SegmentedSwitch.vue";
 import { useBlocksStore } from "@/stores/blocks";
 import { useSearchStore } from "@/stores/search";
+import { useSettingsStore } from "@/stores/settings";
 import { PLACE_SEARCH_VARIANTS } from "@/search";
 import { BlockTypeNames, PlaceNames } from "@/const/places";
+import { BlockColoringNames } from "@/const/settings";
 import { BlockTypes, type BlockType, type SearchPlaceType } from "@/types/block";
+import { BlockColorings } from "@/types/settings";
 
 const blocksStore = useBlocksStore();
 const searchStore = useSearchStore();
+const settingsStore = useSettingsStore();
+
+const coloringOptions = BlockColorings.map((value) => ({
+  value,
+  label: BlockColoringNames[value],
+}));
 
 const debounceTimer = ref<number | null>(null);
 
@@ -117,6 +127,13 @@ function clearAll() {
           <Icon :name="type" :size="[24, 24]" />
         </button>
       </div>
+      <span class="filter-label">Цвет блоков:</span>
+      <SegmentedSwitch
+        label="Цвет блоков"
+        :options="coloringOptions"
+        :model-value="settingsStore.blockColoring"
+        @update:model-value="settingsStore.setBlockColoring"
+      ></SegmentedSwitch>
     </div>
   </div>
 </template>

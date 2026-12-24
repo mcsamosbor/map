@@ -14,6 +14,7 @@ import { clearIconCache, getIconContext } from "@/iconCache";
 import { useBlocksStore } from "@/stores/blocks";
 import { useCanvasContextStore } from "@/stores/canvasContext";
 import { useCommentsStore } from "@/stores/comments";
+import { useSettingsStore } from "@/stores/settings";
 import { useTransitionsStore } from "@/stores/transitions";
 import {
   PassagePositions,
@@ -138,6 +139,7 @@ export class MapRenderer {
   private readonly transitionsStore = useTransitionsStore();
   private readonly commentsStore = useCommentsStore();
   private readonly canvasContext = useCanvasContextStore();
+  private readonly settings = useSettingsStore();
 
   private layer = 0;
   private readonly blockViews = new Map<BlockUid, BlockView>();
@@ -274,6 +276,12 @@ export class MapRenderer {
     this.syncCommentMarkers();
   }
 
+  /** Перекрасить блоки (вызывается при смене `settings.blockColoring`). */
+  setColoring() {
+    if (this.destroyed) return;
+    this.syncBlocks();
+  }
+
   /** Обновить только маркеры комментариев (вызывается при смене mapRoots). */
   setCommentMarkers() {
     if (this.destroyed) return;
@@ -383,7 +391,7 @@ export class MapRenderer {
       }
       view.root.visible = visible;
       if (!visible) continue;
-      view.sync(block, layer);
+      view.sync(block, layer, this.settings.blockColoring);
       // Блок мог появиться на экране уже после включения или выключения правки
       view.setEditing(this.blocksStore.isEditing);
     }

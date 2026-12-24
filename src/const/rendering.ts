@@ -164,7 +164,19 @@ export const rIcon = (path: string) => {
   return path.replaceAll(/currentColor/g, "#FFFFFF");
 };
 
-export const colors: { [letter: string]: { bg: ColorSource; main: ColorSource } } = {
+export type BlockPalette = { bg: ColorSource; main: ColorSource };
+
+/** Раскраска по типу: жилые спокойные, особые — того же оттенка, что и свечение `blockTypeColors`. */
+export const blockTypePalettes: { [type in BlockType]: BlockPalette } = {
+  residential: { bg: "#8B919B", main: "#6B717C" },
+  frozen: { bg: "#7DB0FF", main: "#4783E8" },
+  infected: { bg: "#E26A6A", main: "#BE3232" },
+  destroyed: { bg: "#CDBE45", main: "#A5971F" },
+  mushroom: { bg: "#F09A5C", main: "#D16E27" },
+};
+
+/** Раскраска по первой букве названия. */
+export const colors: { [letter: string]: BlockPalette } = {
   А: { bg: "#BD9EFF", main: "#9A76E7" },
   Б: { bg: "#FF9E9E", main: "#EB6B6B" },
   В: { bg: "#EAB27F", main: "#C1844D" },

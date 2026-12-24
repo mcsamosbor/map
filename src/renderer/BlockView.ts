@@ -19,7 +19,9 @@ import {
   PASSAGE_WIDTH,
   RIGHT_END,
   blockTypeColors,
+  blockTypePalettes,
   colors,
+  type BlockPalette,
   effectsPartPositions,
   floorsPartPositions,
   getBlockSizes,
@@ -54,6 +56,7 @@ import {
   type PassageType,
   type PlaceType,
 } from "@/types/block";
+import type { BlockColoring } from "@/types/settings";
 import {
   getEditZoneContext,
   getFloorStaticContext,
@@ -405,9 +408,12 @@ const setText = (text: Text, value: string) => {
   if (text.text !== value) text.text = value;
 };
 
-const mainColorOf = (block: BlockData): ColorSource =>
-  colors[block.name.charAt(0)]?.main ?? "#767676";
-const bgColorOf = (block: BlockData): ColorSource => colors[block.name.charAt(0)]?.bg ?? "#A8A8A8";
+const UNKNOWN_LETTER_PALETTE: BlockPalette = { bg: "#A8A8A8", main: "#767676" };
+
+const getPalette = (block: BlockData, coloring: BlockColoring): BlockPalette =>
+  coloring === "type"
+    ? blockTypePalettes[block.type ?? "residential"]
+    : (colors[block.name.charAt(0)] ?? UNKNOWN_LETTER_PALETTE);
 
 const hasPlace = (block: BlockData, place: PlaceType) =>
   block.places?.find(({ type }) => type === place) !== undefined;
@@ -715,9 +721,9 @@ export class BlockView {
 
   /**
    * Обновить вид блока под текущий слой/данные.
-   * Вызывается при смене слоя, изменении данных блока и т.д.
+   * Вызывается при смене слоя, раскраски, изменении данных блока и т.д.
    */
-  sync(block: BlockData, layer: number) {
+  sync(block: BlockData, layer: number, coloring: BlockColoring) {
     this.block = block;
     const floor = layer - (block.layer ?? 0);
     this.floor = floor;
@@ -766,10 +772,11 @@ export class BlockView {
     const fenceType = block.floors_data?.[floor]?.fence_type ?? "missing";
     const hallStairs = getHallStairs(block, floor);
     const hasMiddleGap = !(block.is_middle_flight && !isPipe && block.middle_flight !== undefined);
+    const palette = getPalette(block, coloring);
     const staticKey = [
       direction,
-      mainColorOf(block),
-      bgColorOf(block),
+      palette.main,
+      palette.bg,
       passages.up_left,
       passages.up_right,
       passages.down_right,
@@ -785,8 +792,8 @@ export class BlockView {
       this.staticFloor.context = getFloorStaticContext(staticKey, (context) =>
         buildFloorStatic(context, {
           direction,
-          mainColor: mainColorOf(block),
-          bgColor: bgColorOf(block),
+          mainColor: palette.main,
+          bgColor: palette.bg,
           passages,
           fenceType,
           hallStairs,

@@ -5,6 +5,7 @@ import { useBlocksStore } from "@/stores/blocks";
 import { useCommentsStore } from "@/stores/comments";
 import { useTransitionsStore } from "@/stores/transitions";
 import { useCanvasContextStore } from "@/stores/canvasContext";
+import { useSettingsStore } from "@/stores/settings";
 import { clearBlockLinkInUrl, getBlockLinkFromUrl } from "@/utils/blockLink";
 
 const canvasHolder = useTemplateRef("canvasHolder");
@@ -13,6 +14,7 @@ const blocksStore = useBlocksStore();
 const transitionsStore = useTransitionsStore();
 const commentsStore = useCommentsStore();
 const canvasStore = useCanvasContextStore();
+const settingsStore = useSettingsStore();
 
 let observer: ResizeObserver | null = null;
 /** Карта именно этого компонента: в сторе может быть уже карта другого вида (ПК/телефон). */
@@ -80,6 +82,11 @@ watch(
 watch(
   () => blocksStore.isEditing,
   (editing) => canvasStore.mapRenderer?.setEditing(editing),
+);
+
+watch(
+  () => settingsStore.blockColoring,
+  () => canvasStore.mapRenderer?.setColoring(),
 );
 
 watch(
