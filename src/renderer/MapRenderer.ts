@@ -34,9 +34,7 @@ import { BlockView, type BlockViewCallbacks } from "./BlockView";
 
 export const viewportSize = 30000;
 
-/** Сколько пикселей слева занимают панели вида для ПК (`PCView.vue`) и справа — шкала слоёв. */
-const CARD_WIDTH = 380;
-const CARD_AND_COMMENTS_WIDTH = 750;
+/** Сколько пикселей справа занимает шкала слоёв. */
 const SLIDER_WIDTH = 45;
 
 const gridSize = PART_SIZE + 2 * GAP + PASSAGE_WIDTH;
@@ -247,15 +245,17 @@ export class MapRenderer {
     this.viewport.moveCenter(x + viewportSize / 2, y + viewportSize / 2);
   }
 
-  /** Поставить в центр прямоугольник карты шириной width, по возможности не под панелями. */
-  moveToVisible(x: number, y: number, width: number) {
+  /**
+   * Поставить в центр прямоугольник карты шириной width, по возможности не под панелями.
+   * panelColumns — правые края открытых колонок панелей слева направо.
+   */
+  moveToVisible(x: number, y: number, width: number, panelColumns: number[]) {
     const { screenWidth, scale } = this.viewport;
-    // Закрыты карточка с комментариями, только карточка или (на телефоне) ничего
-    const covered = [CARD_AND_COMMENTS_WIDTH, CARD_WIDTH].find(
-      (panels) => screenWidth - panels - SLIDER_WIDTH >= width * scale.x,
-    );
-    const isPhone = window.matchMedia("(max-width: 767px)").matches;
-    const shift = isPhone || covered === undefined ? 0 : (covered - SLIDER_WIDTH) / 2;
+    // Если рядом со всеми колонками блок не помещается, дальние колонки не учитываем
+    const covered = panelColumns
+      .filter((right) => screenWidth - right - SLIDER_WIDTH >= width * scale.x)
+      .at(-1);
+    const shift = covered === undefined ? 0 : (covered - SLIDER_WIDTH) / 2;
     this.moveTo(x - shift / scale.x, y);
   }
 

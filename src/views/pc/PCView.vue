@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted, onUnmounted, useTemplateRef } from "vue";
 import MainCanvas from "@/components/canvas/MainCanvas.vue";
 import BlockCard from "@/components/card/BlockCard.vue";
 import BlockCommentsPanel from "@/components/comment/BlockCommentsPanel.vue";
@@ -14,6 +14,7 @@ import SearchResults from "@/components/search/SearchResults.vue";
 import { repoManager } from "@/main";
 import { useAuthorization } from "@/stores/authorization";
 import { useBlocksStore } from "@/stores/blocks";
+import { useCanvasContextStore } from "@/stores/canvasContext";
 import { useCommentsStore } from "@/stores/comments";
 import { useShopItemsStore } from "@/stores/shopItems";
 import { useTransitionsStore } from "@/stores/transitions";
@@ -23,6 +24,35 @@ const blocksStore = useBlocksStore();
 const commentsStore = useCommentsStore();
 const transitionsStore = useTransitionsStore();
 const shopItemsStore = useShopItemsStore();
+const canvasStore = useCanvasContextStore();
+
+const leftMenu = useTemplateRef("leftMenu");
+const commentsSlot = useTemplateRef("commentsSlot");
+
+/** Правые края колонок, в которые сейчас сложились панели, слева направо. */
+const getPanelColumns = (): number[] => {
+  const slot = commentsSlot.value;
+  const panels = [...(leftMenu.value?.children ?? [])].filter((panel) => panel !== slot);
+  if (slot) {
+    const blockId = blocksStore.selectedBlockId;
+    const isLoading = blockId !== undefined && commentsStore.blockComments[blockId] === undefined;
+    // Комментарии ещё грузятся — считаем их место занятым, иначе они закроют блок
+    panels.push(...(isLoading ? [slot] : slot.children));
+  }
+  const columns = new Map<number, number>();
+  for (const panel of panels) {
+    const { left, right } = panel.getBoundingClientRect();
+    columns.set(left, Math.max(right, columns.get(left) ?? 0));
+  }
+  return [...columns.values()].sort((a, b) => a - b);
+};
+
+onMounted(() => {
+  canvasStore.getPanelColumns = getPanelColumns;
+});
+onUnmounted(() => {
+  if (canvasStore.getPanelColumns === getPanelColumns) canvasStore.getPanelColumns = null;
+});
 
 /** Сколько высоты нужно комментариям, чтобы их было удобно читать: на пустые хватит поля ввода. */
 const commentsHeight = computed(() => {
@@ -54,7 +84,7 @@ const closeCard = async () => {
   <div class="pc-view">
     <div class="canvas-wrapper"><MainCanvas></MainCanvas></div>
 
-    <div class="left-menu">
+    <div ref="leftMenu" class="left-menu">
       <div class="menu-content">
         <div class="buttons">
           <MenuButton
@@ -127,6 +157,7 @@ const closeCard = async () => {
         v-if="
           blocksStore.selectedBlockId !== undefined || commentsStore.openThreadRootIds.length > 0
         "
+        ref="commentsSlot"
         class="comments-slot"
         :style="{ '--needed-height': commentsHeight }"
       >

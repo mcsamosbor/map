@@ -11,7 +11,7 @@ const canvasContext = useCanvasContextStore();
 
 function focusResult(result: BlockSearchResult) {
   const block = result.block;
-  canvasContext.focusBlock(block);
+  void canvasContext.focusBlock(block);
   // Глобальный слой = базовый слой блока + физический слот этажа из результата
   blocksStore.layer = block.layer + result.floorSlot;
 }

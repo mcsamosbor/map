@@ -61,7 +61,7 @@ npm run backup:clean -- --days 60 --min 5 # свои правила (по умо
   - имя пользователя пулерa — `postgres.<project-ref>`;
   - Transaction pooler (порт 6543) не подходит — не переживает транзакции;
   - пароль должен быть percent-encoded (`@` → `%40`).
-  В GitHub Actions секрет `SUPABASE_DB_URL` — тоже session-pooler-строка.
+    В GitHub Actions секрет `SUPABASE_DB_URL` — тоже session-pooler-строка.
 - `BACKUP_REPO` — `owner/имя-приватного-репозитория` для хранения бэкапов;
 - `BACKUP_REPO_TOKEN` — PAT (fine-grained, `contents: read+write` на тот репозиторий).
 

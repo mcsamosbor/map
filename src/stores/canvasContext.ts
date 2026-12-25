@@ -4,7 +4,7 @@ import type { MapRenderer } from "@/renderer/MapRenderer";
 import { useBlocksStore } from "@/stores/blocks";
 import { getMaxFloorSlot, isBlockVisible, type BlockData, type BlockUid } from "@/types/block";
 import { defineStore } from "pinia";
-import { ref, shallowRef } from "vue";
+import { nextTick, ref, shallowRef } from "vue";
 
 /** Меню середины коридора: у какого блока и слота открыто и где на экране. */
 export type FenceMenu = { blockId: BlockUid; floor: number; x: number; y: number };
@@ -27,17 +27,26 @@ export const useCanvasContextStore = defineStore("canvasContext", () => {
 
   const mapRenderer = shallowRef<MapRenderer | null>(null);
 
+  /**
+   * Правые края колонок панелей, закрывающих карту слева (в пикселях, слева направо).
+   * Задаёт вид, у которого такие панели есть (`PCView.vue`).
+   */
+  const getPanelColumns = shallowRef<(() => number[]) | null>(null);
+
   function focusTo(x: number, y: number) {
     mapRenderer.value?.moveTo(x, y);
   }
 
   /** Поставить блок в центр свободной от панелей части карты. */
-  function focusBlock(block: BlockData) {
+  async function focusBlock(block: BlockData) {
+    // Панели могли только что открыться или закрыться — ждём, пока они встанут на место
+    await nextTick();
     const [width, height] = getBlockSizes(block.direction);
     mapRenderer.value?.moveToVisible(
       block.position_x * CELL_SIZE + width / 2,
       -block.position_y * CELL_SIZE + height / 2,
       width,
+      getPanelColumns.value?.() ?? [],
     );
   }
 
@@ -54,7 +63,7 @@ export const useCanvasContextStore = defineStore("canvasContext", () => {
       void blocksStore.flushBlock(previousId);
     }
     blocksStore.selectedBlockId = block.id;
-    focusBlock(block);
+    void focusBlock(block);
   }
 
   function showContextMenu(worldX: number, worldY: number, screenX: number, screenY: number) {
@@ -85,6 +94,7 @@ export const useCanvasContextStore = defineStore("canvasContext", () => {
 
   return {
     mapRenderer,
+    getPanelColumns,
     worldPos,
     screenPos,
     contextMenuVisible,
