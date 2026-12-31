@@ -95,6 +95,18 @@ Settings → Resources → Network → включить «Use custom DNS servers
 Автоматическая очистка: каждый прогон workflow удаляет из приватного репозитория
 бэкапы старше 30 дней, всегда оставляя минимум 10 последних каждого вида.
 
+## Карта файлом, без доступа к базе
+
+Для игроков, у которых не открывается Supabase:
+
+```sh
+npm run map:offline
+```
+
+То же самое раз в день делает `.github/workflows/offline-map.yml` и выкладывает по постоянной ссылке: <https://github.com/mcsamosbor/map/releases/download/offline-map/samosbor-map.zip>
+
+В `offline-map/` появится архив с обеими картами и торгоматами. Игрок закрывает игру, распаковывает его в папку игры (рядом с `mods`) и запускает мод Samosbor Nav 1.5.1. Обновление карты — новый архив.
+
 ## Project Setup
 
 ```sh

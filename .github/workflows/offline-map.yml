@@ -1,0 +1,55 @@
+# Архив карты для игроков, у которых не открывается база. Ссылка постоянная:
+# https://github.com/mcsamosbor/map/releases/download/offline-map/samosbor-map.zip
+name: Offline map
+
+on:
+  schedule:
+    # Каждый день в 03:00 UTC (06:00 МСК)
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write # релиз с архивом
+
+concurrency:
+  group: offline-map
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      # npm ci не нужен: скрипт обходится без зависимостей
+      - name: Build archive
+        run: node scripts/offline-map.mjs
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+
+      - name: Publish to the offline-map release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Карта от $(date -u +%d.%m.%Y) для мода [Samosbor Nav](https://github.com/mcsamosbor/samosbor-nav/releases/latest) 1.5.1, если у вас не открывается база карты. Обновляется каждый день."
+            echo
+            echo "1. Скачайте \`samosbor-map.zip\` и закройте Minecraft."
+            echo "2. Распакуйте архив в папку игры, в которой лежит папка \`mods\`, и согласитесь заменить файлы."
+            echo "3. Запустите игру, зайдите на сервер и нажмите **K**."
+          } > notes.md
+          if gh release view offline-map > /dev/null 2>&1; then
+            gh release upload offline-map offline-map/samosbor-map.zip --clobber
+            gh release edit offline-map --notes-file notes.md
+          else
+            gh release create offline-map offline-map/samosbor-map.zip \
+              --title "Карта для мода без доступа к базе" --notes-file notes.md
+          fi

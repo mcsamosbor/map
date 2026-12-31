@@ -13,6 +13,7 @@
     "lint:oxlint": "oxlint . --fix",
     "lint:eslint": "eslint . --fix --cache",
     "format": "prettier --write --experimental-cli src/ scripts/",
+    "map:offline": "node scripts/offline-map.mjs",
     "backup:save": "node scripts/backup-save.mjs",
     "backup:load": "node scripts/backup-load.mjs",
     "backup:clean": "node scripts/backup-clean.mjs"

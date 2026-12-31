@@ -42,3 +42,6 @@ __screenshots__/
 
 # Локальные бэкапы базы данных (npm run backup:save)
 backups/
+
+# Карта файлом для игроков без доступа к базе (npm run map:offline)
+offline-map/
